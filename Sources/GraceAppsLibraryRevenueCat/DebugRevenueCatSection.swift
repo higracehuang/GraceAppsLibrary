@@ -26,12 +26,13 @@ public struct DebugRevenueCatSection: View {
         self.showDiagnostics = showDiagnostics
     }
 
+    @ViewBuilder
     public var body: some View {
+        #if DEBUG
         Section(
             header: Text(verbatim: title),
             footer: Text(verbatim: "Override subscription checks to test free vs. pro gates throughout the app.")
         ) {
-            #if DEBUG
             // MARK: - Status Badge & Tier Name
             HStack {
                 Label(coordinator.tierName, systemImage: "crown")
@@ -46,7 +47,6 @@ public struct DebugRevenueCatSection: View {
                 }
             }
             .pickerStyle(.segmented)
-            #endif
 
             // MARK: - Test Paywall Sheet Button
             Button {
@@ -95,6 +95,9 @@ public struct DebugRevenueCatSection: View {
         .sheet(isPresented: $showPaywallSheet) {
             RevenueCatPaywallHostView(offeringIdentifier: coordinator.selectedOfferingIdentifier)
         }
+        #else
+        EmptyView()
+        #endif
     }
 
     #if DEBUG
@@ -119,10 +122,15 @@ public struct RevenueCatPaywallHostView: View {
         self.offeringIdentifier = offeringIdentifier
     }
 
+    @ViewBuilder
     public var body: some View {
+        #if DEBUG
         UniversalPaywallView(
             trigger: "debug_paywall_sheet",
             offeringIdentifier: offeringIdentifier
         )
+        #else
+        EmptyView()
+        #endif
     }
 }

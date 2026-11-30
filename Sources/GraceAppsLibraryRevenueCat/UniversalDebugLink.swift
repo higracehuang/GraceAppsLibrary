@@ -27,7 +27,9 @@ public struct UniversalDebugLink<CustomContent: View, OnboardingContent: View>: 
         self.customContent = customContent()
     }
 
+    @ViewBuilder
     public var body: some View {
+        #if DEBUG
         NavigationLink {
             UniversalDebugMenu(
                 onboardingStorageKey: onboardingStorageKey,
@@ -38,6 +40,9 @@ public struct UniversalDebugLink<CustomContent: View, OnboardingContent: View>: 
         } label: {
             Label(title, systemImage: systemImage)
         }
+        #else
+        EmptyView()
+        #endif
     }
 }
 

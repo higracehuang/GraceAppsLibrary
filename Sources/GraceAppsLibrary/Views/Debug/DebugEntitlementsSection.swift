@@ -110,7 +110,9 @@ public struct DebugEntitlementsSection: View {
         self.paywallAction = paywallAction
     }
 
+    @ViewBuilder
     public var body: some View {
+        #if DEBUG
         Section(
             header: Text("Entitlements & Paywall"),
             footer: Text("Override subscription checks to test free vs. pro gates throughout the app.")
@@ -146,8 +148,12 @@ public struct DebugEntitlementsSection: View {
                 }
             }
         }
+        #else
+        EmptyView()
+        #endif
     }
 
+    #if DEBUG
     private var statusBadge: (text: LocalizedStringKey, color: Color) {
         guard let override = entitlementOverride?.wrappedValue else {
             return ("Inactive", .secondary)
@@ -165,4 +171,5 @@ public struct DebugEntitlementsSection: View {
             }
         }
     }
+    #endif
 }

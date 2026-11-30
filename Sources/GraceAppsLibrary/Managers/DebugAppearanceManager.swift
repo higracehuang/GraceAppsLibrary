@@ -26,6 +26,7 @@ public enum DebugAppearanceManager {
 
     /// Returns the currently active debug appearance mode based on the key window's override style.
     public static func currentMode() -> Mode {
+        #if DEBUG
         guard let window = activeWindow() else { return .system }
         switch window.overrideUserInterfaceStyle {
         case .light:
@@ -35,10 +36,14 @@ public enum DebugAppearanceManager {
         default:
             return .system
         }
+        #else
+        return .system
+        #endif
     }
 
     /// Applies the selected appearance mode to all connected window scenes and windows.
     public static func apply(mode: Mode) {
+        #if DEBUG
         let style = mode.uiUserInterfaceStyle
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         if !scenes.isEmpty {
@@ -52,13 +57,16 @@ public enum DebugAppearanceManager {
                 window.overrideUserInterfaceStyle = style
             }
         }
+        #endif
     }
 
+    #if DEBUG
     private static func activeWindow() -> UIWindow? {
         if let windowScene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first {
             return windowScene.windows.first(where: { $0.isKeyWindow }) ?? windowScene.windows.first
         }
         return UIApplication.shared.windows.first(where: { $0.isKeyWindow }) ?? UIApplication.shared.windows.first
     }
+    #endif
 }
 #endif

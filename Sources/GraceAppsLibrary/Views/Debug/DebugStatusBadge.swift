@@ -18,7 +18,9 @@ public struct DebugStatusBadge: View {
         self.color = color
     }
     
+    @ViewBuilder
     public var body: some View {
+        #if DEBUG
         Text(text)
             .font(.caption.weight(.semibold))
             .foregroundColor(color)
@@ -26,5 +28,8 @@ public struct DebugStatusBadge: View {
             .padding(.vertical, 3)
             .background(color.opacity(0.12))
             .clipShape(Capsule())
+        #else
+        EmptyView()
+        #endif
     }
 }

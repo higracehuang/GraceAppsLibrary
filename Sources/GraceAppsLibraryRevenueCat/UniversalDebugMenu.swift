@@ -28,7 +28,9 @@ public struct UniversalDebugMenu<CustomContent: View, OnboardingContent: View>: 
         self.customContent = customContent()
     }
 
+    @ViewBuilder
     public var body: some View {
+        #if DEBUG
         Form {
             Group {
                 // MARK: - 1. Entitlements & Paywall (3-Way Override + Offerings Tester)
@@ -61,7 +63,6 @@ public struct UniversalDebugMenu<CustomContent: View, OnboardingContent: View>: 
                 customContent
 
                 // MARK: - 7. Reset All Overrides
-                #if DEBUG
                 DebugResetSection(
                     entitlementOverride: $purchaseCoordinator.debugOverride,
                     onReset: {
@@ -70,22 +71,16 @@ public struct UniversalDebugMenu<CustomContent: View, OnboardingContent: View>: 
                         onReset?()
                     }
                 )
-                #else
-                DebugResetSection(
-                    entitlementOverride: nil,
-                    onReset: {
-                        AdPacingEngine.shared.resetSession()
-                        sessionAdCount = AdPacingEngine.shared.sessionAdCount
-                        onReset?()
-                    }
-                )
-                #endif
             }
         }
         .navigationTitle(Text(verbatim: navigationTitle))
         .navigationBarTitleDisplayMode(.inline)
+        #else
+        EmptyView()
+        #endif
     }
 
+    #if DEBUG
     private var pacingDiagnosticsSection: some View {
         Section(
             header: Text(verbatim: "Ad & Paywall Pacing"),
@@ -131,6 +126,7 @@ public struct UniversalDebugMenu<CustomContent: View, OnboardingContent: View>: 
             sessionAdCount = AdPacingEngine.shared.sessionAdCount
         }
     }
+    #endif
 }
 
 extension UniversalDebugMenu where CustomContent == EmptyView {

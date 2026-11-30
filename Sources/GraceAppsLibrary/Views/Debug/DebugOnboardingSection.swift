@@ -14,10 +14,16 @@ public struct DebugOnboardingSection<OnboardingContent: View>: View {
     ) {
         self.onboardingStorageKey = onboardingStorageKey
         self.onboardingView = onboardingView
+        #if DEBUG
         self._hasCompleted = State(initialValue: OnboardingManager.hasCompletedOnboarding(key: onboardingStorageKey))
+        #else
+        self._hasCompleted = State(initialValue: false)
+        #endif
     }
     
+    @ViewBuilder
     public var body: some View {
+        #if DEBUG
         Section(header: Text("Onboarding Flow")) {
             HStack {
                 Text("Onboarding Status")
@@ -48,5 +54,8 @@ public struct DebugOnboardingSection<OnboardingContent: View>: View {
         .onAppear {
             hasCompleted = OnboardingManager.hasCompletedOnboarding(key: onboardingStorageKey)
         }
+        #else
+        EmptyView()
+        #endif
     }
 }

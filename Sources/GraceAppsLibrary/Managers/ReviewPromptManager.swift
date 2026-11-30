@@ -361,6 +361,7 @@ public final class ReviewPromptManager {
         )
     }
 
+    #if DEBUG
     /// Directly presents the GAL 2-step review prompt (alert) for testing and QA.
     public func debugPresentReviewPrompt(onNegativeFeedback: (() -> Void)? = nil) {
         GraceLogger.info("Debug forced GAL 2-step review prompt presentation.", category: .debug)
@@ -371,6 +372,7 @@ public final class ReviewPromptManager {
     public static func debugPresentReviewPrompt(onNegativeFeedback: (() -> Void)? = nil) {
         shared.debugPresentReviewPrompt(onNegativeFeedback: onNegativeFeedback)
     }
+    #endif
 
     /// Records a positive value moment by string event identifier (defaults to "positive_value_moment").
     /// Prompts for App Store review if the current version has not been prompted yet and no release notes were shown this session.
@@ -447,6 +449,7 @@ public final class ReviewPromptManager {
         return recordPositiveValueMoment(name, onNegativeFeedback: onNegativeFeedback)
     }
 
+    #if DEBUG
     /// Resets all review prompt state, cooldowns, active days, and milestones.
     /// Dedicated for unit and UI testing environments.
     public func resetForTesting() {
@@ -491,6 +494,7 @@ public final class ReviewPromptManager {
     public static func debugResetReviewState() {
         shared.resetForTesting()
     }
+    #endif
 
     public static func appInit() {
         shared.recordDailySession()
@@ -792,6 +796,7 @@ Device: \(deviceModel) (\(osVersion))
             return
         }
 
+        #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-UITesting") ||
            ProcessInfo.processInfo.arguments.contains("-MockReviewPrompt") {
             GraceLogger.info("UI test mode detected: presenting MockReviewPromptViewController.", category: .review)
@@ -799,6 +804,7 @@ Device: \(deviceModel) (\(osVersion))
             markPromptedForCurrentVersion()
             return
         }
+        #endif
 
         guard let scene = UIApplication.shared.connectedScenes.first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene else {
             GraceLogger.warning("Could not find active UIWindowScene to request native review.", category: .review)
@@ -822,6 +828,7 @@ Device: \(deviceModel) (\(osVersion))
         markPromptedForCurrentVersion()
     }
 
+    #if DEBUG
     /// Presents the automated UI testing mock review prompt on the settled root view controller.
     @MainActor
     public static func presentMockReviewPrompt(onDismiss: (() -> Void)? = nil) {
@@ -832,6 +839,7 @@ Device: \(deviceModel) (\(osVersion))
             }
         }
     }
+    #endif
 
     public static func actionShareApp(appStoreId: String) {
         guard let appURL = getShareURL(appStoreId: appStoreId) else { return }

@@ -59,7 +59,9 @@ public struct DebugMenuView<CustomContent: View, OnboardingContent: View>: View 
         self.customContent = customContent()
     }
 
+    @ViewBuilder
     public var body: some View {
+        #if DEBUG
         Form {
             // MARK: - Entitlements & Paywall
             if let entitlementOverride = entitlementOverride {
@@ -127,6 +129,9 @@ public struct DebugMenuView<CustomContent: View, OnboardingContent: View>: View 
         }
         .navigationTitle(navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
+        #else
+        EmptyView()
+        #endif
     }
 }
 

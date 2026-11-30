@@ -3,6 +3,8 @@ import SwiftUI
 
 public final class ReleaseNotesManager {
     public static let shared = ReleaseNotesManager()
+    /// Maximum number of in-app release note versions displayed by `ReleaseNotesView`.
+    public static let maxDisplayCount = 5
     
     private let lastViewedVersionKey = "GraceAppsLibrary_LastViewedReleaseNotesVersion"
     private let userDefaults: UserDefaults
@@ -130,6 +132,7 @@ public final class ReleaseNotesManager {
         userDefaults.removeObject(forKey: lastViewedVersionKey)
     }
 
+    #if DEBUG
     /// Seeds a simulated previously viewed version in UserDefaults for testing upgrade flows.
     public func seedLastViewedVersionForTesting(_ version: String?) {
         hasEvaluatedLaunchReleaseNotes = false
@@ -146,5 +149,6 @@ public final class ReleaseNotesManager {
         hasEvaluatedLaunchReleaseNotes = evaluated
         Self.hasShownReleaseNotesThisSession = shown
     }
+    #endif
     
 }

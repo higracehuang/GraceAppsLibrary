@@ -22,10 +22,16 @@ public struct DebugReleaseNotesSection: View {
         self.isPaidUser = isPaidUser
         self.tierName = tierName
         self.paywallAction = paywallAction
+        #if DEBUG
         self._lastViewedVersion = State(initialValue: ReleaseNotesManager.shared.lastViewedVersion)
+        #else
+        self._lastViewedVersion = State(initialValue: nil)
+        #endif
     }
 
+    @ViewBuilder
     public var body: some View {
+        #if DEBUG
         Section(header: Text("Release Notes")) {
             HStack {
                 Text("Last Viewed Version")
@@ -81,5 +87,8 @@ public struct DebugReleaseNotesSection: View {
                 dismissButton: .default(Text("OK"))
             )
         }
+        #else
+        EmptyView()
+        #endif
     }
 }

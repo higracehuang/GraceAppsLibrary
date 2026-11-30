@@ -17,7 +17,9 @@ public struct DebugOfferingsSection: View {
         self.onSelectOffering = onSelectOffering
     }
     
+    @ViewBuilder
     public var body: some View {
+        #if DEBUG
         Section(
             header: Text("RevenueCat Offerings"),
             footer: Text("Select an offering to preview its configured paywall UI.")
@@ -56,8 +58,12 @@ public struct DebugOfferingsSection: View {
                 fetchOfferings(loadOfferings)
             }
         }
+        #else
+        EmptyView()
+        #endif
     }
     
+    #if DEBUG
     private func fetchOfferings(_ loader: @escaping () async -> [String]) {
         isLoading = true
         Task {
@@ -69,4 +75,5 @@ public struct DebugOfferingsSection: View {
             }
         }
     }
+    #endif
 }

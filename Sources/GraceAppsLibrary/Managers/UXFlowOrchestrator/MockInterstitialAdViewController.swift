@@ -1,3 +1,4 @@
+#if DEBUG
 import UIKit
 
 /// A mock full-screen interstitial ad view controller used during automated UI testing
@@ -56,3 +57,4 @@ public final class MockInterstitialAdViewController: UIViewController {
         onDismiss()
     }
 }
+#endif

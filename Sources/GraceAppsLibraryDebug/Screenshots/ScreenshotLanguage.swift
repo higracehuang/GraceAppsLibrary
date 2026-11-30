@@ -22,6 +22,7 @@ public enum ScreenshotLanguage: String, CaseIterable, Identifiable, Sendable {
     public var id: String { rawValue }
 
     public var displayName: String {
+        #if DEBUG
         switch self {
         case .auto: return "Auto (System Locale)"
         case .english: return "English"
@@ -33,10 +34,14 @@ public enum ScreenshotLanguage: String, CaseIterable, Identifiable, Sendable {
         case .korean: return "한국어 (Korean)"
         case .french: return "Français (French)"
         }
+        #else
+        return rawValue
+        #endif
     }
 
     /// Language code passed to simulator `-AppleLanguages "(<code>)"`
     public var appleLanguageCode: String {
+        #if DEBUG
         switch self {
         case .auto, .english: return "en"
         case .simplifiedChinese: return "zh-Hans"
@@ -47,10 +52,14 @@ public enum ScreenshotLanguage: String, CaseIterable, Identifiable, Sendable {
         case .korean: return "ko"
         case .french: return "fr"
         }
+        #else
+        return "en"
+        #endif
     }
 
     /// Locale identifier passed to simulator `-AppleLocale "<locale>"`
     public var appleLocaleIdentifier: String {
+        #if DEBUG
         switch self {
         case .auto, .english: return "en_US"
         case .simplifiedChinese: return "zh_CN"
@@ -61,10 +70,14 @@ public enum ScreenshotLanguage: String, CaseIterable, Identifiable, Sendable {
         case .korean: return "ko_KR"
         case .french: return "fr_FR"
         }
+        #else
+        return "en_US"
+        #endif
     }
 
     /// Resolves `.auto` to the system's preferred language, or returns the explicit choice.
     public var resolved: ScreenshotLanguage {
+        #if DEBUG
         guard self == .auto else { return self }
         let identifier = (Locale.preferredLanguages.first ?? Locale.current.identifier).lowercased()
         if identifier.contains("hant") || identifier.contains("tw") || identifier.contains("hk") {
@@ -84,10 +97,14 @@ public enum ScreenshotLanguage: String, CaseIterable, Identifiable, Sendable {
         } else {
             return .english
         }
+        #else
+        return .english
+        #endif
     }
 
     /// Matches a language token (e.g. "en", "zh-Hans", "zh-Hant", "korean", "ko", "japanese").
     public static func from(token: String) -> ScreenshotLanguage? {
+        #if DEBUG
         let normalized = token.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if normalized.contains("hant") || normalized.contains("traditional") || normalized == "zh-tw" || normalized == "zh-hk" {
             return .traditionalChinese
@@ -105,10 +122,14 @@ public enum ScreenshotLanguage: String, CaseIterable, Identifiable, Sendable {
         if normalized.hasPrefix("en") || normalized.contains("english") { return .english }
         if normalized == "auto" { return .auto }
         return nil
+        #else
+        return nil
+        #endif
     }
 
     /// Returns the languages supported by the specified bundle (defaulting to Bundle.main).
     public static func supportedLanguages(in bundle: Bundle = .main) -> [ScreenshotLanguage] {
+        #if DEBUG
         let bundleLocs = Set(bundle.localizations.map { $0.lowercased() })
         let supported = allCases.filter { lang in
             guard lang != .auto else { return false }
@@ -119,6 +140,9 @@ public enum ScreenshotLanguage: String, CaseIterable, Identifiable, Sendable {
                    bundleLocs.contains(where: { $0.hasPrefix(code) || appleCode.hasPrefix($0) })
         }
         return supported.isEmpty ? [.english] : supported
+        #else
+        return [.english]
+        #endif
     }
 
     /// Reads launch arguments or environment variables for language overrides.
@@ -126,6 +150,7 @@ public enum ScreenshotLanguage: String, CaseIterable, Identifiable, Sendable {
         arguments: [String] = ProcessInfo.processInfo.arguments,
         environment: [String: String] = ProcessInfo.processInfo.environment
     ) -> ScreenshotLanguage? {
+        #if DEBUG
         var rawValue: String?
         if let idx = arguments.firstIndex(where: { $0 == "-SCREENSHOT_LANG" || $0 == "-screenshotLang" }),
            idx + 1 < arguments.count {
@@ -136,5 +161,8 @@ public enum ScreenshotLanguage: String, CaseIterable, Identifiable, Sendable {
 
         guard let raw = rawValue else { return nil }
         return from(token: raw)
+        #else
+        return nil
+        #endif
     }
 }

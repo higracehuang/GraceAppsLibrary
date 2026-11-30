@@ -1,3 +1,4 @@
+#if DEBUG
 import UIKit
 
 /// A mock App Store rating dialog used during automated UI testing
@@ -82,3 +83,4 @@ public final class MockReviewPromptViewController: UIViewController {
         }
     }
 }
+#endif

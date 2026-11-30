@@ -7,7 +7,9 @@ public struct DebugReviewPromptSection: View {
     
     public init() {}
     
+    @ViewBuilder
     public var body: some View {
+        #if DEBUG
         Section(
             header: Text("App Reviews & Prompts"),
             footer: Text("Direct StoreKit is recommended for production. Quota protection requires 90 days between prompts.")
@@ -104,5 +106,8 @@ public struct DebugReviewPromptSection: View {
                 dismissButton: .default(Text("OK"))
             )
         }
+        #else
+        EmptyView()
+        #endif
     }
 }

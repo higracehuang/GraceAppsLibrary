@@ -5,6 +5,7 @@
 //  Created by Grace Huang on 11/17/26.
 //
 
+#if DEBUG
 import Foundation
 
 /// Errors thrown when validating an app's UX_MOMENTS documentation catalog.
@@ -47,7 +48,7 @@ public enum GALDocValidationError: LocalizedError, Equatable {
 public enum GALDocValidator {
     
     /// Maximum number of in-app release note versions displayed by `ReleaseNotesView`.
-    public static let maxReleaseNotesCount = 5
+    public static let maxReleaseNotesCount = ReleaseNotesManager.maxDisplayCount
 
     /// Validates that an app's in-app release notes array does not exceed `ReleaseNotesView`'s display limit.
     @discardableResult
@@ -271,3 +272,4 @@ public enum GALDocValidator {
         return String(first).lowercased() + parts.dropFirst().map { $0.capitalized }.joined()
     }
 }
+#endif

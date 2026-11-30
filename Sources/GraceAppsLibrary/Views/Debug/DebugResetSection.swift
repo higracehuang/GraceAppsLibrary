@@ -19,7 +19,9 @@ public struct DebugResetSection: View {
         self.onReset = onReset
     }
 
+    @ViewBuilder
     public var body: some View {
+        #if DEBUG
         Section(
             footer: Text("Restores all entitlements, appearance, review counters, release notes, and app-specific debug overrides to default behavior.")
         ) {
@@ -49,8 +51,12 @@ public struct DebugResetSection: View {
                 dismissButton: .default(Text("OK"))
             )
         }
+        #else
+        EmptyView()
+        #endif
     }
 
+    #if DEBUG
     private func performReset() {
         entitlementOverride?.wrappedValue = .automatic
         unlimitedAccess?.wrappedValue = false
@@ -61,4 +67,5 @@ public struct DebugResetSection: View {
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         showingSuccessAlert = true
     }
+    #endif
 }

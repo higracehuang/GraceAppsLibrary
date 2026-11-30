@@ -55,6 +55,7 @@ private func validateSwiftSources(
         validateWatchTranslations(in: projectRoot, allInputFiles: allInputFiles)
         validateAppNameConsistency(in: projectRoot, allInputFiles: allInputFiles)
         validateScreenshotScripts(in: projectRoot, targetName: targetName, swiftFiles: swiftFiles)
+        validateMockAssetExclusions(in: projectRoot, targetName: targetName, swiftFiles: swiftFiles)
     }
 }
 
@@ -1207,6 +1208,68 @@ private func validateScreenshotScripts(in projectRoot: URL, targetName: String, 
                     "\(scriptFile.path):1: Remove redundant \(redundantName); use a single Scripts/screenshots.sh (or scripts/screenshots.sh) delegating to GraceAppsLibrary/scripts/screenshots.sh."
                 )
             }
+        }
+    }
+}
+
+private func validateMockAssetExclusions(in projectRoot: URL, targetName: String, swiftFiles: [URL]) {
+    guard !isTestTarget(in: swiftFiles, targetName: targetName),
+          !isWatchOrExtensionTarget(in: swiftFiles, targetName: targetName) else {
+        return
+    }
+
+    let fm = FileManager.default
+    guard let rootContents = try? fm.contentsOfDirectory(at: projectRoot, includingPropertiesForKeys: nil) else {
+        return
+    }
+
+    let pbxprojURL = rootContents
+        .filter { $0.pathExtension == "xcodeproj" }
+        .map { $0.appendingPathComponent("project.pbxproj") }
+        .first { fm.fileExists(atPath: $0.path) }
+
+    guard let pbxprojURL,
+          let pbxprojContent = try? String(contentsOf: pbxprojURL, encoding: .utf8) else {
+        return
+    }
+
+    let excludedDirs: Set<String> = [".git", ".build", "DerivedData", "Marketing", "fastlane", "Scripts", "scripts"]
+    guard let enumerator = fm.enumerator(
+        at: projectRoot,
+        includingPropertiesForKeys: [.isDirectoryKey],
+        options: [.skipsHiddenFiles]
+    ) else {
+        return
+    }
+
+    let hasExclusionSetting = pbxprojContent.contains("EXCLUDED_SOURCE_FILE_NAMES[arch=*]")
+
+    for case let url as URL in enumerator {
+        let name = url.lastPathComponent
+        if excludedDirs.contains(name) || name.hasSuffix("Tests") || name.hasSuffix("UITests") {
+            enumerator.skipDescendants()
+            continue
+        }
+
+        let isDir = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+        guard isDir else { continue }
+
+        let isDebugCatalog = name.hasSuffix(".xcassets") && name.localizedCaseInsensitiveContains("Debug")
+        let isMockImagesDir = name == "MockImages" && url.path.contains(".xcassets/")
+        let isDemoPhotoSet = name.hasPrefix("DemoPhoto") && name.hasSuffix(".imageset") && url.path.contains(".xcassets/")
+
+        if isDebugCatalog {
+            if !hasExclusionSetting || !pbxprojContent.contains(name) {
+                Diagnostics.warning(
+                    "\(url.path):1: Debug asset catalog '\(name)' is not excluded from Release builds via EXCLUDED_SOURCE_FILE_NAMES[arch=*] in \(pbxprojURL.lastPathComponent)."
+                )
+            }
+            enumerator.skipDescendants()
+        } else if (isMockImagesDir || isDemoPhotoSet) && !url.path.localizedCaseInsensitiveContains("Debug.xcassets") {
+            Diagnostics.warning(
+                "\(url.path):1: Mock asset '\(name)' is inside a non-Debug asset catalog; move it to AssetsDebug.xcassets and exclude AssetsDebug.xcassets via EXCLUDED_SOURCE_FILE_NAMES[arch=*] in \(pbxprojURL.lastPathComponent)."
+            )
+            enumerator.skipDescendants()
         }
     }
 }

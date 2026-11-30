@@ -6,6 +6,7 @@ public struct DebugAppearanceSection: View {
 
     public init() {}
 
+    #if DEBUG
     private var modeBinding: Binding<DebugAppearanceManager.Mode> {
         Binding(
             get: { selectedMode },
@@ -15,8 +16,11 @@ public struct DebugAppearanceSection: View {
             }
         )
     }
+    #endif
 
+    @ViewBuilder
     public var body: some View {
+        #if DEBUG
         Section(
             header: Text("Appearance"),
             footer: Text("Forces the app into Light or Dark mode for testing without altering iOS device settings.")
@@ -40,8 +44,12 @@ public struct DebugAppearanceSection: View {
         .onAppear {
             selectedMode = DebugAppearanceManager.currentMode()
         }
+        #else
+        EmptyView()
+        #endif
     }
 
+    #if DEBUG
     private var themeSystemImage: String {
         switch selectedMode {
         case .light:
@@ -63,4 +71,5 @@ public struct DebugAppearanceSection: View {
             return .blue
         }
     }
+    #endif
 }
