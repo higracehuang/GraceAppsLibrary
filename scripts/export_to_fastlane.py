@@ -100,20 +100,24 @@ def discover_pbxproj(project_root: Path) -> Path:
     return candidates[0]
 
 
-def discover_doc(project_root: Path, filename: str) -> Path:
-    preferred = [
-        project_root / project_root.name / "AppInfo" / filename,
-        project_root / "AppInfo" / filename,
-    ]
-    for path in preferred:
-        if path.is_file():
-            return path
-    matches = sorted(
-        p for p in project_root.rglob(filename)
-        if "DerivedData" not in p.parts and ".build" not in p.parts and "fastlane" not in p.parts
-    )
-    if matches:
-        return matches[0]
+def discover_doc(project_root: Path, filename: str, fallback_names: Tuple[str, ...] = ()) -> Path:
+    names = (filename,) + fallback_names
+    for name in names:
+        preferred = [
+            project_root / project_root.name / "AppInfo" / name,
+            project_root / "AppInfo" / name,
+            project_root / "ProjectInfo" / name,
+        ]
+        for path in preferred:
+            if path.is_file():
+                return path
+    for name in names:
+        matches = sorted(
+            p for p in project_root.rglob(name)
+            if "DerivedData" not in p.parts and ".build" not in p.parts and "fastlane" not in p.parts
+        )
+        if matches:
+            return matches[0]
     raise FileNotFoundError(f"Could not find {filename} under {project_root}")
 
 
@@ -436,12 +440,22 @@ def main() -> None:
     print(f"🚀 Target App Version: {version}")
 
     app_info_rel = args.app_info or config.get("app_info_path")
-    app_info_path = (project_root / app_info_rel) if app_info_rel else discover_doc(project_root, "APP_INFO.md")
+    app_info_path: Optional[Path] = None
+    if app_info_rel:
+        app_info_path = project_root / app_info_rel
+    else:
+        try:
+            app_info_path = discover_doc(project_root, "APP_INFO.md", fallback_names=("README.md",))
+        except FileNotFoundError:
+            if not args.screenshots_only:
+                raise
 
     release_notes_rel = args.release_notes or config.get("release_notes_path")
-    release_notes_path = (
-        (project_root / release_notes_rel) if release_notes_rel else discover_doc(project_root, "RELEASE_NOTES.md")
-    )
+    release_notes_path: Optional[Path] = None
+    if release_notes_rel:
+        release_notes_path = project_root / release_notes_rel
+    elif not args.screenshots_only:
+        release_notes_path = discover_doc(project_root, "RELEASE_NOTES.md")
 
     fastlane_dir = project_root / (args.fastlane_dir or config.get("fastlane_dir", "fastlane"))
     metadata_dir = fastlane_dir / "metadata"
@@ -491,10 +505,28 @@ def main() -> None:
 
     if not args.metadata_only:
         if active_locales is None:
-            _, parsed_app_info = parse_app_info(app_info_path, locale_config, explicit_locales)
-            active_locales = list(parsed_app_info.keys())
+            if explicit_locales:
+                active_locales = list(explicit_locales)
+            else:
+                try:
+                    if app_info_path is not None:
+                        _, parsed_app_info = parse_app_info(app_info_path, locale_config, explicit_locales)
+                        active_locales = list(parsed_app_info.keys())
+                except Exception:
+                    active_locales = None
+                if not active_locales:
+                    active_locales = [
+                        loc for loc, cfg in locale_config.items()
+                        if resolve_screenshot_source_dir(
+                            screenshots_src_dir,
+                            "iPhone",
+                            cfg.get("screenshot_folders") or [loc],
+                        ) is not None
+                    ]
         raw_devices = config.get("devices")
-        device_mapping = [(d[0], d[1]) for d in raw_devices] if raw_devices else DEFAULT_DEVICE_MAPPING
+        device_mapping = [(d[0], d[1]) for d in raw_devices] if raw_devices else list(DEFAULT_DEVICE_MAPPING)
+        if not raw_devices and (screenshots_src_dir / "Watch").is_dir():
+            device_mapping.append(("Watch", "watch_45"))
         export_screenshots(
             project_root=project_root,
             screenshots_src_dir=screenshots_src_dir,

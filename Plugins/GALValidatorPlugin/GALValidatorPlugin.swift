@@ -1194,18 +1194,19 @@ private func validateScreenshotScripts(in projectRoot: URL, targetName: String, 
     }
 
     for dir in scriptDirs {
-        let captureScript = dir.appendingPathComponent("capture_screenshots.sh")
-        if fm.fileExists(atPath: captureScript.path) {
-            Diagnostics.error(
-                "\(captureScript.path):1: Remove redundant capture_screenshots.sh; use a single Scripts/screenshots.sh (or scripts/screenshots.sh) delegating to GraceAppsLibrary/scripts/screenshots.sh."
-            )
-        }
-
-        let generateScript = dir.appendingPathComponent("generate_screenshots.sh")
-        if fm.fileExists(atPath: generateScript.path) {
-            Diagnostics.error(
-                "\(generateScript.path):1: Remove redundant generate_screenshots.sh; use a single Scripts/screenshots.sh (or scripts/screenshots.sh) delegating to GraceAppsLibrary/scripts/screenshots.sh."
-            )
+        for redundantName in [
+            "capture_screenshots.sh",
+            "generate_screenshots.sh",
+            "build_screenshots_html.py",
+            "generate_watch_screenshots.py",
+            "render_from_html.py"
+        ] {
+            let scriptFile = dir.appendingPathComponent(redundantName)
+            if fm.fileExists(atPath: scriptFile.path) {
+                Diagnostics.error(
+                    "\(scriptFile.path):1: Remove redundant \(redundantName); use a single Scripts/screenshots.sh (or scripts/screenshots.sh) delegating to GraceAppsLibrary/scripts/screenshots.sh."
+                )
+            }
         }
     }
 }

@@ -88,6 +88,26 @@ def build_html(config: Dict[str, Any], project_root: Path, out_html_path: Path) 
     if candidate_css.is_file():
         custom_css = candidate_css.read_text(encoding="utf-8")
 
+    # Resolve Apple Watch Series 8 45mm hardware frame assets directly from GraceAppsLibrary
+    assets_dir = Path(__file__).resolve().parent / "assets"
+    watch_bezel_map = {}
+    for finish_key, asset_name in [
+        ("midnight", "apple-watch-series-8-45mm.png"),
+        ("default", "apple-watch-series-8-45mm.png"),
+        ("graphite", "apple-watch-series-8-45mm-graphite.png"),
+        ("silver", "apple-watch-series-8-45mm-silver.png"),
+        ("silver-aluminum", "apple-watch-series-8-45mm-silver.png"),
+        ("silver-steel", "apple-watch-series-8-45mm-silver-steel.png"),
+        ("gold", "apple-watch-series-8-45mm-gold-steel.png"),
+        ("gold-steel", "apple-watch-series-8-45mm-gold-steel.png"),
+        ("starlight", "apple-watch-series-8-45mm-starlight.png"),
+    ]:
+        asset_path = assets_dir / asset_name
+        rel_asset = Path(os.path.relpath(asset_path, out_html_path.parent)).as_posix()
+        watch_bezel_map[finish_key] = rel_asset
+    watch_bezels_json = json.dumps(watch_bezel_map, ensure_ascii=False)
+    default_watch_bezel = config.get("watchBezel", "midnight")
+
     # Generate CSS themes
     theme_css_rules = []
     for theme_name, theme_data in themes.items():
@@ -627,18 +647,26 @@ def build_html(config: Dict[str, Any], project_root: Path, out_html_path: Path) 
       display: flex;
       flex-direction: column;
       align-items: center;
-      padding-top: 36px;
+      padding-top: 26px;
+    }}
+
+    .device-watch .ambient-glow {{
+      top: 150px;
+      width: 310px;
+      height: 310px;
+      filter: blur(28px);
+      opacity: 0.72;
     }}
 
     .device-watch .caption-header {{
-      padding: 0 16px;
+      padding: 0 14px;
       position: relative;
       z-index: 5;
     }}
 
     .device-watch .caption-title {{
       font-family: var(--font-rounded);
-      font-size: 34px;
+      font-size: 33px;
       font-weight: 850;
       line-height: 1.12;
       letter-spacing: -0.024em;
@@ -646,24 +674,38 @@ def build_html(config: Dict[str, Any], project_root: Path, out_html_path: Path) 
 
     body[data-lang="Simplified Chinese"] .device-watch .caption-title {{
       font-family: var(--font-zh);
-      font-size: 35px;
+      font-size: 34px;
+      font-weight: 700;
+    }}
+
+    body[data-lang="Traditional Chinese"] .device-watch .caption-title {{
+      font-family: var(--font-zh-hant);
+      font-size: 34px;
+      font-weight: 700;
     }}
 
     body[data-lang="Japanese"] .device-watch .caption-title {{
       font-family: var(--font-ja);
-      font-size: 33px;
+      font-size: 31px;
+      font-weight: 700;
+    }}
+
+    body[data-lang="Korean"] .device-watch .caption-title {{
+      font-family: var(--font-ko);
+      font-size: 32px;
+      font-weight: 700;
     }}
 
     body[data-lang="German"] .device-watch .caption-title,
     body[data-lang="Spanish"] .device-watch .caption-title,
     body[data-lang="French"] .device-watch .caption-title {{
-      font-size: 30px;
+      font-size: 29px;
       line-height: 1.10;
     }}
 
     .device-watch .watch-mockup-container {{
       position: absolute;
-      bottom: 45px;
+      bottom: 12px;
       left: 50%;
       transform: translateX(-50%);
       width: 336px;
@@ -672,12 +714,50 @@ def build_html(config: Dict[str, Any], project_root: Path, out_html_path: Path) 
       z-index: 5;
     }}
 
+    .device-watch .watch-mockup-container:has(.watch-mockup-img) {{
+      bottom: 45px;
+    }}
+
     .device-watch .watch-mockup-img {{
       width: 336px;
       height: auto;
       display: block;
       filter: drop-shadow(0 16px 32px rgba(36, 18, 28, 0.38))
               drop-shadow(0 4px 10px rgba(0, 0, 0, 0.16));
+    }}
+
+    /* Apple Watch Series 8 45mm Hardware Mockup Composite (540 × 860 native ratio) */
+    .watch-hardware-frame {{
+      position: relative;
+      width: 220px;
+      height: 350px;
+      flex-shrink: 0;
+      filter: drop-shadow(0 16px 32px rgba(19, 52, 64, 0.36))
+              drop-shadow(0 4px 10px rgba(0, 0, 0, 0.18));
+    }}
+
+    .watch-hardware-frame .watch-screen-img {{
+      position: absolute;
+      left: 13.1481%;
+      top: 21.7442%;
+      width: 73.5185%;
+      height: 56.3953%;
+      object-fit: cover;
+      border-radius: 18%;
+      z-index: 1;
+      display: block;
+      background: #000000;
+    }}
+
+    .watch-hardware-frame .watch-bezel-img {{
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      z-index: 2;
+      display: block;
+      pointer-events: none;
     }}
 
     body[data-view="appstore"]:not(.capture-mode)[data-device="watch"] .slide-wrapper {{
@@ -761,6 +841,69 @@ def build_html(config: Dict[str, Any], project_root: Path, out_html_path: Path) 
       width: 100%;
       display: block;
       height: auto;
+    }}
+
+    /* Dual-Device Floating Watch Pod (iPhone / iPad + Apple Watch Companion) */
+    .device-iphone.has-secondary-mockup .secondary-mockup.watch-pod {{
+      position: absolute;
+      bottom: 90px;
+      left: 45px;
+      width: 580px;
+      height: 580px;
+      background: #FFFFFF;
+      border-radius: 50%;
+      z-index: 25;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow:
+        0 12px 35px rgba(0, 0, 0, 0.10),
+        0 35px 85px -10px rgba(20, 35, 55, 0.38),
+        0 0 0 14px rgba(255, 255, 255, 0.75);
+    }}
+
+    .device-iphone.has-secondary-mockup .secondary-mockup-img {{
+      width: 440px;
+      height: auto;
+      display: block;
+      filter: drop-shadow(0 20px 35px rgba(0, 0, 0, 0.28));
+    }}
+
+    .device-iphone.has-secondary-mockup .watch-pod .watch-hardware-frame {{
+      width: 300px;
+      height: 478px;
+      filter: drop-shadow(0 20px 35px rgba(0, 0, 0, 0.28));
+    }}
+
+    .device-ipad.has-secondary-mockup .secondary-mockup.watch-pod {{
+      position: absolute;
+      bottom: 120px;
+      left: 100px;
+      width: 820px;
+      height: 820px;
+      background: #FFFFFF;
+      border-radius: 50%;
+      z-index: 25;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow:
+        0 16px 45px rgba(0, 0, 0, 0.12),
+        0 45px 110px -12px rgba(20, 35, 55, 0.40),
+        0 0 0 18px rgba(255, 255, 255, 0.75);
+    }}
+
+    .device-ipad.has-secondary-mockup .secondary-mockup-img {{
+      width: 630px;
+      height: auto;
+      display: block;
+      filter: drop-shadow(0 24px 45px rgba(0, 0, 0, 0.28));
+    }}
+
+    .device-ipad.has-secondary-mockup .watch-pod .watch-hardware-frame {{
+      width: 424px;
+      height: 675px;
+      filter: drop-shadow(0 24px 45px rgba(0, 0, 0, 0.28));
     }}
 
     /* ========================================================
@@ -1597,6 +1740,18 @@ def build_html(config: Dict[str, Any], project_root: Path, out_html_path: Path) 
         <button class="pill-btn" data-device="watch">Apple Watch (396 × 484)</button>
       </div>
 
+      <div class="control-group" id="watch-bezel-selector" style="display: none;">
+        <span class="control-label">Watch Finish</span>
+        <button class="pill-btn active" data-bezel="auto">From Config</button>
+        <button class="pill-btn" data-bezel="variety">Variety</button>
+        <button class="pill-btn" data-bezel="midnight">Midnight</button>
+        <button class="pill-btn" data-bezel="starlight">Starlight</button>
+        <button class="pill-btn" data-bezel="silver">Silver</button>
+        <button class="pill-btn" data-bezel="silver-steel">Silver Steel</button>
+        <button class="pill-btn" data-bezel="gold-steel">Gold Steel</button>
+        <button class="pill-btn" data-bezel="graphite">Graphite</button>
+      </div>
+
       <div class="control-group" id="lang-selector">
         <span class="control-label">Language</span>
         <!-- Populated dynamically -->
@@ -1615,13 +1770,27 @@ def build_html(config: Dict[str, Any], project_root: Path, out_html_path: Path) 
   <script>
     const SLIDES = {slides_json};
     const LANGUAGES = {languages_json};
+    const WATCH_BEZELS = {watch_bezels_json};
+    const DEFAULT_WATCH_BEZEL = "{default_watch_bezel}";
+    const WATCH_VARIETY_CYCLE = ["midnight", "starlight", "silver", "gold-steel", "graphite", "silver-steel"];
+
+    function resolveWatchBezel(bezelKey, slideIdx) {{
+      const key = (currentWatchBezelOverride !== "auto" ? currentWatchBezelOverride : bezelKey) || DEFAULT_WATCH_BEZEL || "midnight";
+      if (key === "variety" || key === "cycle") {{
+        const pick = WATCH_VARIETY_CYCLE[(slideIdx || 0) % WATCH_VARIETY_CYCLE.length];
+        return WATCH_BEZELS[pick] || WATCH_BEZELS["default"];
+      }}
+      return WATCH_BEZELS[key] || WATCH_BEZELS["default"] || key;
+    }}
 
     let currentDevice = "iphone";
     let currentLang = "English";
+    let currentWatchBezelOverride = "auto";
 
     const params = new URLSearchParams(window.location.search);
     if (params.get("device")) currentDevice = params.get("device");
     if (params.get("lang")) currentLang = params.get("lang");
+    if (params.get("bezel")) currentWatchBezelOverride = params.get("bezel");
     const slideParam = params.get("slide");
 
     let currentView = params.get("view") || "column";
@@ -1639,14 +1808,34 @@ def build_html(config: Dict[str, Any], project_root: Path, out_html_path: Path) 
     }});
 
     function getRawImagePath(device, lang, filename) {{
-      const folderDevice = device === "ipad" ? "iPad" : "iPhone";
+      const folderDevice = device === "ipad" ? "iPad" : (device === "watch" ? "Watch" : "iPhone");
       return `../Screenshots/Raw/${{folderDevice}}/${{encodeURIComponent(lang)}}/${{encodeURIComponent(filename)}}`;
     }}
+
+    function getWatchFallbackChain(lang, filename) {{
+      const encFn = encodeURIComponent(filename);
+      return [
+        `../Screenshots/Raw/Watch/${{encodeURIComponent(lang)}}/${{encFn}}`,
+        `../Screenshots/Raw/Watch/English/${{encFn}}`,
+        `../Screenshots/Raw/Watch/${{encFn}}`,
+        filename
+      ];
+    }}
+
+    window.advanceImgFallback = function(imgEl) {{
+      const chain = (imgEl.dataset.fallbacks || "").split("|").filter(Boolean);
+      const idx = parseInt(imgEl.dataset.fbIdx || "0", 10);
+      if (idx < chain.length) {{
+        imgEl.dataset.fbIdx = String(idx + 1);
+        imgEl.src = chain[idx];
+      }}
+    }};
 
     function renderGallery() {{
       const gallery = document.getElementById("gallery");
       gallery.innerHTML = "";
 
+      let watchSlideIdx = 0;
       SLIDES.forEach(slide => {{
         // Filter by device if slide defines specific devices
         if (slide.devices && !slide.devices.includes(currentDevice)) {{
@@ -1671,8 +1860,29 @@ def build_html(config: Dict[str, Any], project_root: Path, out_html_path: Path) 
         let slideContent = "";
 
         if (slideType === "watch" || currentDevice === "watch") {{
-          const watchSrc = slide.image || slide.watchImage || slide.filename || "";
           const titleWatch = titleObj ? (titleObj.watch || titleObj.iphone || "") : "";
+          const isPreframed = Boolean(slide.preframed || (slide.image && !slide.rawFilename && !slide.raw && !slide.screen));
+          let watchInnerHtml = "";
+          if (isPreframed) {{
+            const watchSrc = slide.image || slide.watchImage || slide.filename || "";
+            watchInnerHtml = `<img src="${{watchSrc}}" alt="" class="watch-mockup-img" />`;
+          }} else {{
+            const rawWatchFn = (typeof slide.rawFilename === 'object' ? slide.rawFilename.watch : slide.rawFilename) ||
+                               (typeof slide.raw === 'object' ? slide.raw.watch : slide.raw) ||
+                               slide.screen ||
+                               (typeof slide.filename === 'object' ? slide.filename.watch : slide.filename) || "";
+            const chain = getWatchFallbackChain(currentLang, rawWatchFn);
+            const primarySrc = chain[0];
+            const fallbacksAttr = chain.slice(1).join("|");
+            const bezelSrc = resolveWatchBezel(slide.watchBezel, watchSlideIdx);
+            watchSlideIdx += 1;
+            watchInnerHtml = `
+              <div class="watch-hardware-frame">
+                <img src="${{primarySrc}}" data-fallbacks="${{fallbacksAttr}}" data-fb-idx="0" onerror="window.advanceImgFallback(this)" alt="" class="watch-screen-img" loading="eager" />
+                <img src="${{bezelSrc}}" alt="" class="watch-bezel-img" loading="eager" />
+              </div>
+            `;
+          }}
           slideContent = `
             <div class="canvas device-watch theme-${{slide.theme || "default"}}">
               <div class="ambient-glow"></div>
@@ -1680,7 +1890,7 @@ def build_html(config: Dict[str, Any], project_root: Path, out_html_path: Path) 
                 <h2 class="caption-title">${{titleWatch}}</h2>
               </div>
               <div class="watch-mockup-container">
-                <img src="${{watchSrc}}" alt="" class="watch-mockup-img" />
+                ${{watchInnerHtml}}
               </div>
             </div>
           `;
@@ -1866,13 +2076,30 @@ def build_html(config: Dict[str, Any], project_root: Path, out_html_path: Path) 
           }}
           let secondaryMockupHtml = "";
           if (slide.secondaryMockup) {{
-            const secSrc = typeof slide.secondaryMockup === 'object' ? (slide.secondaryMockup[currentDevice] || slide.secondaryMockup.iphone) : slide.secondaryMockup;
-            if (secSrc) {{
-              secondaryMockupHtml = `
-                <div class="secondary-mockup watch-pod">
-                  <img src="${{secSrc}}" alt="" class="secondary-mockup-img watch-pod-img" />
-                </div>
-              `;
+            const secVal = typeof slide.secondaryMockup === 'object'
+              ? (slide.secondaryMockup[currentDevice] || slide.secondaryMockup.iphone || slide.secondaryMockup)
+              : slide.secondaryMockup;
+            if (secVal) {{
+              if (typeof secVal === 'object' && secVal.screen) {{
+                const chain = getWatchFallbackChain(currentLang, secVal.screen);
+                const secPrimary = chain[0];
+                const fallbacksAttr = chain.slice(1).join("|");
+                const bezelSrc = resolveWatchBezel(secVal.bezel);
+                secondaryMockupHtml = `
+                  <div class="secondary-mockup watch-pod">
+                    <div class="watch-hardware-frame">
+                      <img src="${{secPrimary}}" data-fallbacks="${{fallbacksAttr}}" data-fb-idx="0" onerror="window.advanceImgFallback(this)" alt="" class="watch-screen-img" loading="eager" />
+                      <img src="${{bezelSrc}}" alt="" class="watch-bezel-img" loading="eager" />
+                    </div>
+                  </div>
+                `;
+              }} else if (typeof secVal === 'string') {{
+                secondaryMockupHtml = `
+                  <div class="secondary-mockup watch-pod">
+                    <img src="${{secVal}}" alt="" class="secondary-mockup-img watch-pod-img" />
+                  </div>
+                `;
+              }}
             }}
           }}
           slideContent = `
@@ -1924,12 +2151,31 @@ def build_html(config: Dict[str, Any], project_root: Path, out_html_path: Path) 
     }});
 
     // Device selector events
+    const bezelSelectorGroup = document.getElementById("watch-bezel-selector");
+    function syncBezelSelectorVisibility() {{
+      if (bezelSelectorGroup) {{
+        bezelSelectorGroup.style.display = (currentDevice === "watch") ? "flex" : "none";
+      }}
+    }}
+    syncBezelSelectorVisibility();
+
     document.querySelectorAll("#device-selector .pill-btn").forEach(btn => {{
       btn.addEventListener("click", () => {{
         document.querySelectorAll("#device-selector .pill-btn").forEach(b => b.classList.remove("active"));
         btn.classList.add("active");
         currentDevice = btn.getAttribute("data-device");
         document.body.setAttribute("data-device", currentDevice);
+        syncBezelSelectorVisibility();
+        renderGallery();
+      }});
+    }});
+
+    document.querySelectorAll("#watch-bezel-selector .pill-btn").forEach(btn => {{
+      btn.classList.toggle("active", btn.getAttribute("data-bezel") === currentWatchBezelOverride);
+      btn.addEventListener("click", () => {{
+        document.querySelectorAll("#watch-bezel-selector .pill-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentWatchBezelOverride = btn.getAttribute("data-bezel");
         renderGallery();
       }});
     }});
@@ -2076,7 +2322,7 @@ def main():
     parser.add_argument("--project-root", help="Root directory of the app project")
     parser.add_argument("--output-dir", help="Output directory (default: Screenshots/AppStore)")
     parser.add_argument("--html-out", help="Path to write generated HTML (default: Marketing/screenshots.html)")
-    parser.add_argument("--device", default="all", choices=["iphone", "ipad", "all"], help="Device filter")
+    parser.add_argument("--device", default="all", choices=["iphone", "ipad", "watch", "all"], help="Device filter")
     parser.add_argument("--lang", default="all", help="Language filter (e.g. English, all, or comma-separated)")
     parser.add_argument("--html-only", action="store_true", help="Only rebuild HTML, skip Chrome export")
     parser.add_argument("--chrome-bin", help="Path to Google Chrome binary")

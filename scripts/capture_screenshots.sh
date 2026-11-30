@@ -112,8 +112,11 @@ slides = d.get('slides', [])
 presets = []
 for s in slides:
     stype = s.get('type', 'standard-device')
+    devs = s.get('devices', ['iphone', 'ipad'])
+    if stype == 'watch' or ('iphone' not in devs and 'ipad' not in devs):
+        continue
     # Only capture slides that need simulator captures
-    if stype in ('standard-device', 'scene-composite') or ('preset' in s and stype not in ('static-asset', 'feature-grid', 'hero', 'artwork-hero')):
+    if stype in ('standard-device', 'scene-composite') or ('preset' in s and stype not in ('static-asset', 'feature-grid', 'hero', 'artwork-hero', 'watch')):
         p_id = s.get('preset', s.get('id', ''))
         raw_fname = s.get('rawFilename') or s.get('raw') or s.get('filename', '')
         if isinstance(raw_fname, dict):

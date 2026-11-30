@@ -128,7 +128,8 @@ GraceAppsLibrary provides a centralized, reusable screenshot pipeline across all
 
 ### Supported Slide Types (`type`)
 
-- **`standard-device`** (Default): Centered iPhone/iPad frame with raw capture, ambient radial light bloom, volumetric 3D drop shadow, and two-tier typography.
+- **`standard-device`** (Default): Centered iPhone/iPad frame with raw capture, ambient radial light bloom, volumetric 3D drop shadow, and two-tier typography. Supports optional `"secondaryMockup": { "screen": "02 - Watch Timer Active.png", "bezel": "midnight" }` to render a floating circular Apple Watch Series 8 (45mm) companion pod on iPhone and iPad slides without custom CSS.
+- **`watch`**: Apple Watch App Store frame (`396 × 484 px`) with localized 2-line caption and built-in Apple Watch Series 8 (45mm) hardware frame (`midnight`, `graphite`, or `starlight` from `GraceAppsLibrary/scripts/assets/`). Drop raw Watch screenshots into `Screenshots/Raw/Watch/<filename>.png` and run `./Scripts/screenshots.sh export --device watch` followed by `./Scripts/screenshots.sh fastlane --screenshots-only` to export `01_watch_45.png`, `02_watch_45.png`, etc. across all locales.
 - **`artwork-hero`**: Full-bleed lifestyle photo or 3D artwork (e.g. coffee setup in DialInEspresso) with localized headlines automatically stamped on top.
 - **`feature-grid`**: Bento-style frosted glass cards with SF Symbols and localized feature items for closer/summary slides.
 - **`scene-composite`**: Background environment scene with a floating, positioned, or angled device mockup.
