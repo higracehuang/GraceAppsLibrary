@@ -14,4 +14,10 @@ public extension LocalizedStringKey {
         else { return "" }
         return NSLocalizedString(key, comment: "")
     }
+
+    /// Resolves this key to a localized `String` and automatically substitutes
+    /// the app's localized `CFBundleDisplayName` for `{{APP_NAME}}` or `canonicalAppName`.
+    var localizedWithAppName: String {
+        Bundle.main.replacingAppName(in: localized)
+    }
 }

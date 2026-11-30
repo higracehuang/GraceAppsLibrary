@@ -144,4 +144,31 @@ final class GraceAppsLibraryTests: XCTestCase {
             }
         }
     }
+
+    func testReplacingAppName() {
+        let bundle = Bundle.main
+        // When localizedName differs from canonicalName (e.g., zh-Hans "读书计时器" vs "ReadingClock")
+        let replaced = bundle.replacingAppName(
+            in: "Open ReadingClock on your Apple Watch or upgrade to ReadingClock Pro.",
+            canonicalName: "ReadingClock",
+            localizedName: "读书计时器"
+        )
+        XCTAssertEqual(replaced, "Open 读书计时器 on your Apple Watch or upgrade to 读书计时器 Pro.")
+
+        // When {{APP_NAME}} token is used
+        let tokenReplaced = bundle.replacingAppName(
+            in: "Welcome to {{APP_NAME}}!",
+            canonicalName: "ReadingClock",
+            localizedName: "读书计时器"
+        )
+        XCTAssertEqual(tokenReplaced, "Welcome to 读书计时器!")
+
+        // When canonicalName == localizedName (no-op)
+        let unchanged = bundle.replacingAppName(
+            in: "Welcome to ReadingClock!",
+            canonicalName: "ReadingClock",
+            localizedName: "ReadingClock"
+        )
+        XCTAssertEqual(unchanged, "Welcome to ReadingClock!")
+    }
 }

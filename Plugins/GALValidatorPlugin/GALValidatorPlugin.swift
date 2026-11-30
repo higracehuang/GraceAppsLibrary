@@ -53,6 +53,7 @@ private func validateSwiftSources(
         validateFastlaneIAPs(in: swiftFiles, allInputFiles: allInputFiles, projectRoot: projectRoot)
         validateSmokeTest(in: projectRoot)
         validateWatchTranslations(in: projectRoot, allInputFiles: allInputFiles)
+        validateAppNameConsistency(in: projectRoot, allInputFiles: allInputFiles)
         validateScreenshotScripts(in: projectRoot, targetName: targetName, swiftFiles: swiftFiles)
     }
 }
@@ -827,6 +828,71 @@ private func validateWatchTranslations(in projectRoot: URL, allInputFiles: [URL]
             if !missing.isEmpty {
                 Diagnostics.error(
                     "\(xcstringsURL.path):1: Key '\(key)' in \(watchDir.lastPathComponent)/Localizable.xcstrings is missing translations for: \(missing.joined(separator: ", "))."
+                )
+            }
+        }
+    }
+}
+
+// MARK: - 11b. App Brand Name Consistency (InfoPlist.xcstrings vs Watch & Localizable.xcstrings)
+
+private func validateAppNameConsistency(in projectRoot: URL, allInputFiles: [URL]) {
+    let infoPlistCatalogs = findFiles(named: "InfoPlist.xcstrings", in: allInputFiles, projectRoot: projectRoot)
+        .filter { !$0.path.localizedCaseInsensitiveContains("watch") }
+    guard let infoPlistURL = infoPlistCatalogs.first,
+          let infoData = try? Data(contentsOf: infoPlistURL),
+          let infoRoot = try? JSONSerialization.jsonObject(with: infoData) as? [String: Any],
+          let infoStrings = infoRoot["strings"] as? [String: Any] else {
+        return
+    }
+
+    let displayNameEntry = (infoStrings["CFBundleDisplayName"] as? [String: Any])
+        ?? (infoStrings["CFBundleName"] as? [String: Any])
+    guard let entry = displayNameEntry,
+          let locs = entry["localizations"] as? [String: Any] else {
+        return
+    }
+
+    var brandNamesByLocale: [String: String] = [:]
+    for (loc, locAny) in locs {
+        guard let locDict = locAny as? [String: Any],
+              let unit = locDict["stringUnit"] as? [String: Any],
+              let val = unit["value"] as? String else { continue }
+        let trimmed = val.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty {
+            brandNamesByLocale[loc] = trimmed
+        }
+    }
+
+    let sourceLang = (infoRoot["sourceLanguage"] as? String) ?? "en"
+    guard let canonicalName = brandNamesByLocale[sourceLang] ?? brandNamesByLocale["en"],
+          !canonicalName.isEmpty else {
+        return
+    }
+
+    let localizedLocales = brandNamesByLocale.filter { $0.value != canonicalName }
+    guard !localizedLocales.isEmpty else { return }
+
+    let catalogs = findFiles(named: "Localizable.xcstrings", in: allInputFiles, projectRoot: projectRoot)
+    for catalogURL in catalogs {
+        guard let data = try? Data(contentsOf: catalogURL),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let strings = root["strings"] as? [String: Any],
+              let brandEntry = strings[canonicalName] as? [String: Any] else {
+            continue
+        }
+        if let shouldTranslate = brandEntry["shouldTranslate"] as? Bool, !shouldTranslate {
+            Diagnostics.error(
+                "\(catalogURL.path):1: Key '\(canonicalName)' has shouldTranslate=false, but InfoPlist.xcstrings localizes the app name for \(localizedLocales.keys.sorted().joined(separator: ", ")). Run GraceAppsLibrary/scripts/sync_app_name.py."
+            )
+            continue
+        }
+        let brandLocs = brandEntry["localizations"] as? [String: Any] ?? [:]
+        for (loc, expectedName) in localizedLocales.sorted(by: { $0.key < $1.key }) {
+            let actual = ((brandLocs[loc] as? [String: Any])?["stringUnit"] as? [String: Any])?["value"] as? String
+            if actual != expectedName {
+                Diagnostics.error(
+                    "\(catalogURL.path):1: Key '\(canonicalName)' in locale '\(loc)' is '\(actual ?? "missing")', expected '\(expectedName)' from InfoPlist.xcstrings. Run GraceAppsLibrary/scripts/sync_app_name.py."
                 )
             }
         }

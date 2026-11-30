@@ -7,11 +7,36 @@ extension Bundle {
         Bundle.module
     }
 
-    /// Returns the app's display name, falling back to bundle name or "App".
+    /// Returns the app's localized display name (`CFBundleDisplayName` -> `CFBundleName` -> `"App"`).
     public var appName: String {
-        object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
-            ?? object(forInfoDictionaryKey: "CFBundleName") as? String
+        (localizedInfoDictionary?["CFBundleDisplayName"] as? String)
+            ?? (object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
+            ?? (localizedInfoDictionary?["CFBundleName"] as? String)
+            ?? (object(forInfoDictionaryKey: "CFBundleName") as? String)
             ?? "App"
+    }
+
+    /// Returns the app's base (unlocalized / development) display name from the raw `infoDictionary`.
+    public var canonicalAppName: String {
+        (infoDictionary?["CFBundleDisplayName"] as? String)
+            ?? (infoDictionary?["CFBundleName"] as? String)
+            ?? appName
+    }
+
+    /// Replaces occurrences of `{{APP_NAME}}` or the app's `canonicalAppName` (e.g. `"ReadingClock"`)
+    /// with the localized `appName` (e.g. `"读书计时器"` in Chinese) when they differ.
+    public func replacingAppName(
+        in text: String,
+        canonicalName: String? = nil,
+        localizedName: String? = nil
+    ) -> String {
+        let targetName = localizedName ?? appName
+        let baseName = canonicalName ?? canonicalAppName
+        var result = text.replacingOccurrences(of: "{{APP_NAME}}", with: targetName)
+        if !baseName.isEmpty, baseName != targetName, baseName != "App" {
+            result = result.replacingOccurrences(of: baseName, with: targetName)
+        }
+        return result
     }
 
     /// Returns the release version number string (e.g. "1.0.0").

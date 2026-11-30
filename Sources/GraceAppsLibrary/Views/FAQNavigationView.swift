@@ -12,17 +12,17 @@ public struct FAQView: View {
     public var body: some View {
         List {
             ForEach(sections) { section in
-                Section(header: Text(section.title)) {
+                Section(header: Text(section.title.localizedWithAppName)) {
                     ForEach(section.items) { item in
                         DisclosureGroup(
                             content: {
-                                Text(item.answer)
+                                Text(item.answer.localizedWithAppName)
                                     .foregroundColor(.secondary)
                                     .padding(.vertical, 4)
                                     .padding(.leading, 2)
                             },
                             label: {
-                                Text(item.question)
+                                Text(item.question.localizedWithAppName)
                                     .font(.headline)
                                     .fontWeight(.medium)
                             }
