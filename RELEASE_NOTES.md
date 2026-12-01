@@ -3,6 +3,27 @@
 Release notes for GraceAppsLibrary, newest first. One section per release,
 each change listed with the feature name first.
 
+## 1.42.0 — Nov 30, 2026
+
+- Apple Watch: New standalone GraceAppsLibraryWatch target with WatchSyncChannel, GraceWatchLogger, complication views, iCloud status, empty state, progress ring, and haptics, localized in 8 languages.
+- Apple Watch: iOS background task support, plus sync helpers for active state, Pro payload updates, and timestamped actions.
+- Validator: ReleaseNotesValidatorPlugin is now GALValidatorPlugin, with build-time rules for the orchestrator, review prompts, RevenueCat, ads, fastlane, screenshots, Watch translations, and smoke tests.
+- Validator: Release notes are capped at 5 at build time, and SMOKE_TEST.md, multi-language fastlane IAP translations, and a single screenshots.sh script are enforced.
+- RevenueCat: New free-tier limits API (configureLimits, isWithinFreeLimit, checkLimitOrPresentPaywall) with earned credits and usage tracking, plus FreeLimitBonusStore for automatic rewarded-ad credits.
+- RevenueCat: Interstitial ad Pro precondition is auto-wired in UniversalPurchaseCoordinator.
+- AdMob: Rewarded ad support in UniversalAdCoordinator.
+- UX Flow: Orchestrator policy defaults to .standard, release notes configure once at launch and auto-enqueue in scopedUXFlow, and the topmost scopedUXFlow host is tracked to prevent modal collisions.
+- Release Notes: New ReleaseNotesManager.configureWithPaywall helper.
+- Subscription: Chinese translations polished, the ad-free claim removed from labels, and "Pro" section title with "Manage Purchase" action across all eight locales.
+- Screenshots: Screenshot tooling moved into GraceAppsLibraryDebug, with launch flags, mock-data seeding, coordinator template hooks, and Apple Watch screenshot rendering with Series 8 frames.
+- Launch Flags: New GraceAppsLibraryCore launch flags and Bundle.buildType.
+- App Name: Dynamic localized app name resolution, with a sync_app_name.py script.
+- Debug: Debug and mock code gated behind #if DEBUG, print(...) disallowed outside #if DEBUG, and the unused TallImage asset removed.
+
+### Migration
+
+Marked UXPolicy.standard in UXPolicy.swift, ReviewPromptManager.recordPositiveValueMoment, requestReviewIfPositiveValueMoment, and recordMilestone in ReviewPromptManager.swift, UXAction.releaseNotes in UXAction.swift, the universalPaywall view modifiers in UniversalPaywallSheet.swift, and the String-keyed free-tier limit overloads in UniversalPurchaseCoordinator.swift internal, so client apps go through UXFlowOrchestrator actions, enum-keyed free-tier limits, and the paywall presenter instead.
+
 ## 1.41.1 — Nov 21, 2026
 
 - Review Prompt: An ad or a paywall in the same flow now suppresses the rating prompt.
@@ -71,9 +92,4 @@ Marked all 4 requestDirectReviewIfEligible overloads internal in ReviewPromptMan
 
 - Version Display: The version string no longer shows a Debug or Release prefix in screenshots and release builds.
 
-## 1.36.0 — Nov 2, 2026
-
-- Preview Videos: New tooling to record App Store preview videos, with an overlay compositor and a 30fps encoder.
-- Docs: Translation principles, storefront check, and versioning docs moved to GraceAppKnowledge.
-
-<!-- gal-notes-sha: 21e8aac02d46ea29cef4d68cfb06cfeae86e4699 -->
+<!-- gal-notes-sha: e53ffb6f50de1f15320c86b90ed34e8ae5d2b335 -->
