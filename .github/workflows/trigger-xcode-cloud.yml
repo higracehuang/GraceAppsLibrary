@@ -1,0 +1,98 @@
+name: Trigger Xcode Cloud Build (Reusable)
+
+on:
+  workflow_call:
+    inputs:
+      bundle_id:
+        description: 'App bundle ID (leave blank to auto-detect from fastlane/Appfile or *.xcodeproj)'
+        required: false
+        default: ''
+        type: string
+      workflow:
+        description: 'Xcode Cloud workflow name or ID'
+        required: false
+        default: 'Release'
+        type: string
+      ref:
+        description: 'Git branch or tag to build'
+        required: false
+        default: 'main'
+        type: string
+      clean:
+        description: 'Run a clean Xcode Cloud build'
+        required: false
+        default: true
+        type: boolean
+      wait:
+        description: 'Wait for Xcode Cloud build to finish (false = fire-and-forget, ~10s runner time)'
+        required: false
+        default: false
+        type: boolean
+      fail_on_warnings:
+        description: 'Fail the job if warnings are reported (only applies when wait is true)'
+        required: false
+        default: false
+        type: boolean
+    secrets:
+      ASC_KEY_ID:
+        required: true
+      ASC_ISSUER_ID:
+        required: true
+      ASC_PRIVATE_KEY:
+        required: true
+
+jobs:
+  trigger-xcode-cloud:
+    name: Trigger Xcode Cloud Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout calling repository
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            fastlane/Appfile
+            *.xcodeproj/project.pbxproj
+
+      - name: Checkout GAL trigger script
+        uses: actions/checkout@v4
+        with:
+          repository: higracehuang/GraceAppsLibrary
+          ref: main
+          path: .gal-scripts
+          sparse-checkout-cone-mode: false
+          sparse-checkout: scripts/trigger_xcode_cloud.py
+
+      - name: Trigger Xcode Cloud Build
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          INPUT_BUNDLE_ID: ${{ inputs.bundle_id }}
+          INPUT_WORKFLOW: ${{ inputs.workflow }}
+          INPUT_REF: ${{ inputs.ref }}
+          INPUT_CLEAN: ${{ inputs.clean }}
+          INPUT_WAIT: ${{ inputs.wait }}
+          INPUT_FAIL_ON_WARNINGS: ${{ inputs.fail_on_warnings }}
+        run: |
+          args=("--project-root" ".")
+          if [ -n "$INPUT_BUNDLE_ID" ]; then
+            args+=("--bundle-id" "$INPUT_BUNDLE_ID")
+          fi
+          if [ -n "$INPUT_WORKFLOW" ]; then
+            args+=("--workflow" "$INPUT_WORKFLOW")
+          fi
+          if [ -n "$INPUT_REF" ]; then
+            args+=("--ref" "$INPUT_REF")
+          fi
+          if [ "$INPUT_CLEAN" = "false" ]; then
+            args+=("--no-clean")
+          fi
+          if [ "$INPUT_WAIT" = "true" ]; then
+            args+=("--wait")
+          fi
+          if [ "$INPUT_FAIL_ON_WARNINGS" = "true" ]; then
+            args+=("--fail-on-warnings")
+          fi
+
+          python3 .gal-scripts/scripts/trigger_xcode_cloud.py "${args[@]}"
