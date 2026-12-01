@@ -1,0 +1,57 @@
+name: Sync IAP & Subscription Names (Reusable)
+
+on:
+  workflow_call:
+    inputs:
+      product_ids:
+        description: 'Product IDs to update (comma-separated, or leave blank to sync all)'
+        required: false
+        default: ''
+        type: string
+      platform:
+        description: 'Fastlane platform (ios or mac)'
+        required: false
+        default: 'ios'
+        type: string
+    secrets:
+      ASC_KEY_ID:
+        required: true
+      ASC_ISSUER_ID:
+        required: true
+      ASC_PRIVATE_KEY:
+        required: true
+
+jobs:
+  sync-iaps:
+    name: Update IAP Localizations
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Ruby & Fastlane
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+          bundler-cache: ${{ hashFiles('Gemfile.lock') != '' }}
+
+      - name: Install Fastlane (if no Gemfile)
+        if: hashFiles('Gemfile') == ''
+        run: gem install fastlane --no-document
+
+      - name: Sync IAP Names to App Store Connect
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: |
+          ARGS=""
+          if [ -n "${{ inputs.product_ids }}" ]; then
+            ARGS="product_ids:${{ inputs.product_ids }}"
+          fi
+
+          if [ -f "Gemfile" ]; then
+            bundle exec fastlane ${{ inputs.platform }} update_iap_names $ARGS
+          else
+            fastlane ${{ inputs.platform }} update_iap_names $ARGS
+          fi

@@ -47,7 +47,11 @@ jobs:
         uses: ruby/setup-ruby@v1
         with:
           ruby-version: '3.3'
-          bundler-cache: true
+          bundler-cache: ${{ hashFiles('Gemfile.lock') != '' }}
+
+      - name: Install Fastlane (if no Gemfile)
+        if: hashFiles('Gemfile') == ''
+        run: gem install fastlane --no-document
 
       - name: Export AppInfo and Screenshots to Fastlane
         run: |
@@ -81,11 +85,14 @@ jobs:
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
           FASTLANE_ENABLE_BETA_DELIVER_SYNC_SCREENSHOTS: 'true'
         run: |
-          bundle exec fastlane ${{ inputs.platform }} upload_marketing \
-            skip_screenshots:${{ inputs.skip_screenshots }} \
-            skip_metadata:${{ inputs.skip_metadata }} \
-            version:"${{ inputs.version }}" || \
-          fastlane ${{ inputs.platform }} upload_marketing \
-            skip_screenshots:${{ inputs.skip_screenshots }} \
-            skip_metadata:${{ inputs.skip_metadata }} \
-            version:"${{ inputs.version }}"
+          if [ -f "Gemfile" ]; then
+            bundle exec fastlane ${{ inputs.platform }} upload_marketing \
+              skip_screenshots:${{ inputs.skip_screenshots }} \
+              skip_metadata:${{ inputs.skip_metadata }} \
+              version:"${{ inputs.version }}"
+          else
+            fastlane ${{ inputs.platform }} upload_marketing \
+              skip_screenshots:${{ inputs.skip_screenshots }} \
+              skip_metadata:${{ inputs.skip_metadata }} \
+              version:"${{ inputs.version }}"
+          fi

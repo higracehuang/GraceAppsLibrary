@@ -56,6 +56,7 @@ private func validateSwiftSources(
         validateAppNameConsistency(in: projectRoot, allInputFiles: allInputFiles)
         validateScreenshotScripts(in: projectRoot, targetName: targetName, swiftFiles: swiftFiles)
         validateMockAssetExclusions(in: projectRoot, targetName: targetName, swiftFiles: swiftFiles)
+        validateNoAppGemfile(in: projectRoot, targetName: targetName, swiftFiles: swiftFiles)
     }
 }
 
@@ -1270,6 +1271,23 @@ private func validateMockAssetExclusions(in projectRoot: URL, targetName: String
                 "\(url.path):1: Mock asset '\(name)' is inside a non-Debug asset catalog; move it to AssetsDebug.xcassets and exclude AssetsDebug.xcassets via EXCLUDED_SOURCE_FILE_NAMES[arch=*] in \(pbxprojURL.lastPathComponent)."
             )
             enumerator.skipDescendants()
+        }
+    }
+}
+
+private func validateNoAppGemfile(in projectRoot: URL, targetName: String, swiftFiles: [URL]) {
+    guard !isTestTarget(in: swiftFiles, targetName: targetName),
+          !isWatchOrExtensionTarget(in: swiftFiles, targetName: targetName) else {
+        return
+    }
+
+    let fm = FileManager.default
+    for name in ["Gemfile", "Gemfile.lock"] {
+        let fileURL = projectRoot.appendingPathComponent(name)
+        if fm.fileExists(atPath: fileURL.path) {
+            Diagnostics.warning(
+                "\(fileURL.path):1: Remove '\(name)' from app repo; Fastlane and Ruby dependencies are managed centrally by GraceAppsLibrary workflows."
+            )
         }
     }
 }
