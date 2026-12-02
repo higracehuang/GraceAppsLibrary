@@ -3,6 +3,11 @@
 Release notes for GraceAppsLibrary, newest first. One section per release,
 each change listed with the feature name first.
 
+## 1.42.1 — Dec 1, 2026
+
+- Fastlane: Fastlane is now managed centrally by GAL workflows, with a new reusable sync-iaps workflow for syncing IAP and subscription names to App Store Connect, and workflows install Fastlane directly when an app has no Gemfile.
+- Validator: New build-time warning when an app repo still has a Gemfile or Gemfile.lock, since Fastlane and Ruby dependencies are now managed centrally by GraceAppsLibrary workflows.
+
 ## 1.42.0 — Nov 30, 2026
 
 - Apple Watch: New standalone GraceAppsLibraryWatch target with WatchSyncChannel, GraceWatchLogger, complication views, iCloud status, empty state, progress ring, and haptics, localized in 8 languages.
@@ -88,8 +93,4 @@ Marked all 4 requestDirectReviewIfEligible overloads internal in ReviewPromptMan
 - Screenshots: Apple Watch screenshots are supported in the generator, with balanced spacing and a circular watch backdrop.
 - Screenshots: Dual-device slides with a secondary mockup, brand badge headers, and fixed carousel alignment and scrolling.
 
-## 1.37.0 — Nov 4, 2026
-
-- Version Display: The version string no longer shows a Debug or Release prefix in screenshots and release builds.
-
-<!-- gal-notes-sha: e53ffb6f50de1f15320c86b90ed34e8ae5d2b335 -->
+<!-- gal-notes-sha: bc071f9d5f21ec68c2149f07425c1d1408bd7fda -->
