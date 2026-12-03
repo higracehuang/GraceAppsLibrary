@@ -150,3 +150,23 @@
 "icloud_sync.error.service_unavailable" = "Apple iCloud サーバーが一時的に利用できません。";
 "icloud_sync.error.rate_limited" = "同期のレート制限に達しました。自動的に再試行しています。";
 "icloud_sync.error.zone_reset" = "iCloud 同期ゾーンがリセットされました。「今すぐ同期」をタップして再接続してください。";
+
+
+/* Result & Image Card Sharing (GraceSharePreviewSheet & GraceShareCardFooter) */
+"share.default_title" = "共有";
+"share.done" = "完了";
+"share.format_picker" = "共有形式";
+"share.mode.image" = "画像カード";
+"share.mode.text" = "テキスト";
+"share.theme.title" = "カードのテーマ";
+"share.theme.dark" = "ダーク";
+"share.theme.light" = "ライト";
+"share.text_preview.title" = "テキストのプレビュー";
+"share.included_details.title" = "含める項目";
+"share.action.share_image" = "画像を共有…";
+"share.action.share_text" = "テキストを共有…";
+"share.action.copy_image" = "画像をコピー";
+"share.action.copy_text" = "テキストをコピー";
+"share.action.copied" = "コピーしました";
+"share.footer.logged_with_format" = "%@ で記録";
+"share.footer.app_store" = "App Store";

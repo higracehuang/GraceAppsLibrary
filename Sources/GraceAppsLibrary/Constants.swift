@@ -42,5 +42,23 @@ public enum Constants {
         public static let reviewPromptRateThisApp = "Leave a Rating"
         
         public static let onboardingSkip = "onboarding.skip"
+        
+        public static let shareDefaultTitle = "share.default_title"
+        public static let shareDone = "share.done"
+        public static let shareFormatPicker = "share.format_picker"
+        public static let shareModeImage = "share.mode.image"
+        public static let shareModeText = "share.mode.text"
+        public static let shareThemeTitle = "share.theme.title"
+        public static let shareThemeDark = "share.theme.dark"
+        public static let shareThemeLight = "share.theme.light"
+        public static let shareTextPreviewTitle = "share.text_preview.title"
+        public static let shareIncludedDetailsTitle = "share.included_details.title"
+        public static let shareActionShareImage = "share.action.share_image"
+        public static let shareActionShareText = "share.action.share_text"
+        public static let shareActionCopyImage = "share.action.copy_image"
+        public static let shareActionCopyText = "share.action.copy_text"
+        public static let shareActionCopied = "share.action.copied"
+        public static let shareFooterLoggedWithFormat = "share.footer.logged_with_format"
+        public static let shareFooterAppStore = "share.footer.app_store"
     }
 }

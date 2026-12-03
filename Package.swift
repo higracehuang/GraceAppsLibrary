@@ -7,7 +7,7 @@ let package = Package(
     name: "GraceAppsLibrary",
     defaultLocalization: "en",
     platforms: [
-        .iOS(.v15),
+        .iOS(.v16),
         .watchOS(.v9)
     ],
     products: [

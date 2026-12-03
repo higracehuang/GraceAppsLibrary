@@ -122,6 +122,11 @@ enum GraceAppsManager {
         return apps
     }
     
+    static func getApp(for appId: String) -> GraceApp? {
+        let normalizedId = appId.hasPrefix("id") ? appId : "id\(appId)"
+        return getAllApps().first { $0.appId == normalizedId }
+    }
+
     static func getAppStoreUrl(for appId: String) -> URL? {
         return getAllApps().first { $0.appId == appId }?.appStoreUrl
     }

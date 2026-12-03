@@ -8,8 +8,9 @@ A Swift package that provides information about Grace Apps' iOS applications, in
 - Localized app names and descriptions in multiple languages
 - App Store links
 - Option to exclude specific apps from the list
-- iOS 14+ support
+- iOS 16+ support
 - Built-in views for displaying apps, feedback, release notes, FAQs, and emoji input
+- Result & Image-Card Sharing toolkit (`GraceShareRenderer`, `GraceSharePreviewSheet`, `GraceShareCardContainer`, `GraceShareCardHeader`/`GraceShareCardFooter`, Bento/pill primitives, and iPad-safe share/pasteboard presenter)
 - Shared Onboarding framework (`OnboardingContainer`, `OnboardingSlideLayout`, `OnboardingCoordinator`)
 - Smart review prompting (`ReviewPromptManager`) with 2-step pre-filter & feedback redirection
 - Automated App Store Screenshot framework (`ScreenshotPresetProvider`, `ScreenshotEngine`, `screenshotTabCoordination`, and CLI runner script)
@@ -961,6 +962,94 @@ let alreadyPrompted = ReviewPromptManager.shared.hasPromptedForCurrentVersion
 
 // Directly open the App Store Write a Review page (e.g. for manual Settings "Rate Us" buttons)
 ReviewPromptManager.openAppStoreReviewPage(appStoreId: "id6478243260")
+```
+
+---
+
+### Result & Image-Card Sharing
+
+`GraceAppsLibrary` includes a 3-layer toolkit for sharing rendered result cards and plain-text summaries across social apps, Messages, AirDrop, Files, and Photos:
+
+1. **Layer 1 — Headless Rendering & Share Engine (`GraceShareRenderer`, `GraceShareImage`, `GraceSharePresenter`)**
+   - Renders any SwiftUI view at `360pt` `@3x` (`1080px` wide) with deterministic offscreen environment (`displayScale`, `.inactive` scene phase, explicit `colorScheme`).
+   - Supports `isOpaque: true` alpha-channel stripping (eliminating `AlphaPremulLast` overhead on framed/rectangular cards).
+   - `GraceShareImage` conforms to `Transferable` (with sanitized `.png` filenames for `ShareLink`) and vends `LPLinkMetadata` via `GraceShareActivityItemSource` for `UIActivityViewController`.
+   - `GraceSharePresenter` and `.graceShareSheet(payload:)` provide iPad-safe popover anchoring and pasteboard copy + haptic helpers.
+
+```swift
+// 1-Tap Imperative Render & Share (e.g., Milestone Celebration or Chart Header)
+if let cardImage = GraceShareRenderer.render(
+    width: 360,
+    isOpaque: false,
+    title: "30-Day Reading Streak"
+) {
+    MyCustomMilestoneCardView()
+} {
+    GraceSharePresenter.present(
+        image: cardImage,
+        message: "Just hit a 30-day streak!",
+        appStoreId: "id6473550400"
+    )
+}
+
+// Or pair directly with SwiftUI ShareLink:
+ShareLink(
+    item: cardImage,
+    subject: Text(cardImage.title),
+    preview: cardImage.sharePreview
+)
+```
+
+2. **Layer 2 — Reusable Brand Chrome, Palettes & Bento Primitives**
+   - `GraceShareCardPalette` provides `.dark()`, `.light()`, and `.tinted(...)` themes injected via `@Environment(\.graceShareCardPalette)`.
+   - `GraceShareCardHeader` (`.brand(...)` or `.item(...)`) and `GraceShareCardFooter` (`.attribution(...)` or `.wordOfMouth(...)`) auto-resolve app icons, localized names, taglines, and App Store links from `Bundle.main` and `GraceAppsLibrary`.
+   - `GraceShareBentoGrid`, `GraceShareBentoTile`, `GraceSharePillRow`, `GraceShareQuoteBox`, and `GraceShareScoreBadge` compose structured metric cards without boilerplate.
+
+3. **Layer 3 — Turnkey Customization Sheet (`GraceSharePreviewSheet`)**
+   - Combines an optional `Image Card | Plain Text` mode picker (`plainText: nil` hides the picker for image-only cards), live shadowed card preview, segmented `Card Theme` picker, optional `Included Details` toggles, and a sticky `.ultraThinMaterial` **Share + Copy** bar:
+
+```swift
+GraceSharePreviewSheet(
+    navigationTitle: "Share Shot",
+    palettes: [
+        .dark(),
+        .light(),
+        .tinted(
+            id: "roast",
+            displayName: "Roast",
+            backgroundColors: [Color(red: 0.16, green: 0.10, blue: 0.07), Color(red: 0.09, green: 0.06, blue: 0.04)],
+            accentColor: .orange
+        )
+    ],
+    plainText: ShotShareFormatter.plainTextSummary(for: shot, options: options),
+    appStoreId: "id6752831404"
+) { palette in
+    GraceShareCardContainer(palette: palette) {
+        GraceShareCardHeader.item(
+            eyebrow: shot.roasterName,
+            title: shot.coffeeName,
+            subtitle: shot.originSubtitle
+        ) {
+            GraceShareScoreBadge(valueText: "\(shot.rating)", unitText: "/10", color: .green)
+        }
+        GraceShareBentoGrid {
+            GraceShareBentoTile(label: "Dose", value: "18.0g", subtitle: "WDT")
+            GraceShareBentoTile(label: "Yield", value: "36.0g", subtitle: "Ratio 1:2.0")
+        }
+        if options.includeEquipment {
+            GraceSharePillRow(label: "Machine", value: "Decent DE1")
+        }
+        GraceShareQuoteBox(quote: shot.tastingNotes, note: shot.comments)
+        GraceShareCardFooter.attribution(
+            appStoreId: "id6752831404",
+            prefixLoggedWith: true,
+            trailingText: shot.dateDisplay
+        )
+    }
+} optionsContent: {
+    Toggle("Equipment", isOn: $options.includeEquipment)
+        .padding(.vertical, 6)
+}
 ```
 
 ---

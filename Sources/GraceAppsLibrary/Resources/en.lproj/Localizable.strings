@@ -151,3 +151,23 @@
 "icloud_sync.error.service_unavailable" = "Apple iCloud servers temporarily unavailable.";
 "icloud_sync.error.rate_limited" = "Sync rate limit reached. Retrying automatically.";
 "icloud_sync.error.zone_reset" = "iCloud sync zone reset. Tap 'Sync Now' to reconnect.";
+
+
+/* Result & Image Card Sharing (GraceSharePreviewSheet & GraceShareCardFooter) */
+"share.default_title" = "Share";
+"share.done" = "Done";
+"share.format_picker" = "Share Format";
+"share.mode.image" = "Image Card";
+"share.mode.text" = "Plain Text";
+"share.theme.title" = "Card Theme";
+"share.theme.dark" = "Dark";
+"share.theme.light" = "Light";
+"share.text_preview.title" = "Text Preview";
+"share.included_details.title" = "Included Details";
+"share.action.share_image" = "Share Image...";
+"share.action.share_text" = "Share Text...";
+"share.action.copy_image" = "Copy Image";
+"share.action.copy_text" = "Copy Text";
+"share.action.copied" = "Copied!";
+"share.footer.logged_with_format" = "Logged with %@";
+"share.footer.app_store" = "App Store";

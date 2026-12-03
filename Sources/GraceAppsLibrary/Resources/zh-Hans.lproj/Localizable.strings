@@ -150,3 +150,23 @@
 "icloud_sync.error.service_unavailable" = "Apple iCloud 服务器暂时不可用。";
 "icloud_sync.error.rate_limited" = "已达到同步频率限制，正在自动重试。";
 "icloud_sync.error.zone_reset" = "iCloud 同步区域已重置。轻点“立即同步”重新连接。";
+
+
+/* Result & Image Card Sharing (GraceSharePreviewSheet & GraceShareCardFooter) */
+"share.default_title" = "分享";
+"share.done" = "完成";
+"share.format_picker" = "分享格式";
+"share.mode.image" = "图片卡片";
+"share.mode.text" = "纯文本";
+"share.theme.title" = "卡片主题";
+"share.theme.dark" = "深色";
+"share.theme.light" = "浅色";
+"share.text_preview.title" = "文本预览";
+"share.included_details.title" = "包含内容";
+"share.action.share_image" = "分享图片…";
+"share.action.share_text" = "分享文本…";
+"share.action.copy_image" = "复制图片";
+"share.action.copy_text" = "复制文本";
+"share.action.copied" = "已复制";
+"share.footer.logged_with_format" = "由 %@ 记录";
+"share.footer.app_store" = "App Store";

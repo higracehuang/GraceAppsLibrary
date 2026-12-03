@@ -150,3 +150,23 @@
 "icloud_sync.error.service_unavailable" = "Apple iCloud 서버를 일시적으로 사용할 수 없습니다.";
 "icloud_sync.error.rate_limited" = "동기화 요청 한도에 도달했습니다. 자동으로 다시 시도 중입니다.";
 "icloud_sync.error.zone_reset" = "iCloud 동기화 영역이 재설정되었습니다. '지금 동기화'를 눌러 다시 연결하세요.";
+
+
+/* Result & Image Card Sharing (GraceSharePreviewSheet & GraceShareCardFooter) */
+"share.default_title" = "공유";
+"share.done" = "완료";
+"share.format_picker" = "공유 형식";
+"share.mode.image" = "이미지 카드";
+"share.mode.text" = "일반 텍스트";
+"share.theme.title" = "카드 테마";
+"share.theme.dark" = "다크";
+"share.theme.light" = "라이트";
+"share.text_preview.title" = "텍스트 미리보기";
+"share.included_details.title" = "포함할 항목";
+"share.action.share_image" = "이미지 공유…";
+"share.action.share_text" = "텍스트 공유…";
+"share.action.copy_image" = "이미지 복사";
+"share.action.copy_text" = "텍스트 복사";
+"share.action.copied" = "복사됨!";
+"share.footer.logged_with_format" = "%@에서 기록됨";
+"share.footer.app_store" = "App Store";

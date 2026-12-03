@@ -150,3 +150,23 @@
 "icloud_sync.error.service_unavailable" = "Apple iCloud-Server vorübergehend nicht verfügbar.";
 "icloud_sync.error.rate_limited" = "Synchronisierungslimit erreicht. Automatischer Neuversuch läuft.";
 "icloud_sync.error.zone_reset" = "iCloud-Synchronisierungszone zurückgesetzt. Tippen Sie auf „Jetzt synchronisieren“, um erneut zu verbinden.";
+
+
+/* Result & Image Card Sharing (GraceSharePreviewSheet & GraceShareCardFooter) */
+"share.default_title" = "Teilen";
+"share.done" = "Fertig";
+"share.format_picker" = "Format zum Teilen";
+"share.mode.image" = "Bildkarte";
+"share.mode.text" = "Nur Text";
+"share.theme.title" = "Kartendesign";
+"share.theme.dark" = "Dunkel";
+"share.theme.light" = "Hell";
+"share.text_preview.title" = "Textvorschau";
+"share.included_details.title" = "Angezeigte Details";
+"share.action.share_image" = "Bild teilen …";
+"share.action.share_text" = "Text teilen …";
+"share.action.copy_image" = "Bild kopieren";
+"share.action.copy_text" = "Text kopieren";
+"share.action.copied" = "Kopiert!";
+"share.footer.logged_with_format" = "Erfasst mit %@";
+"share.footer.app_store" = "App Store";
