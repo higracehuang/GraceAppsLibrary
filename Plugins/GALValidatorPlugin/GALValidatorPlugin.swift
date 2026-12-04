@@ -57,6 +57,7 @@ private func validateSwiftSources(
         validateScreenshotScripts(in: projectRoot, targetName: targetName, swiftFiles: swiftFiles)
         validateMockAssetExclusions(in: projectRoot, targetName: targetName, swiftFiles: swiftFiles)
         validateNoAppGemfile(in: projectRoot, targetName: targetName, swiftFiles: swiftFiles)
+        validateGitHubWorkflows(in: projectRoot, targetName: targetName, swiftFiles: swiftFiles)
     }
 }
 
@@ -1289,5 +1290,81 @@ private func validateNoAppGemfile(in projectRoot: URL, targetName: String, swift
                 "\(fileURL.path):1: Remove '\(name)' from app repo; Fastlane and Ruby dependencies are managed centrally by GraceAppsLibrary workflows."
             )
         }
+    }
+}
+
+// MARK: - 13. GitHub Actions Workflows
+
+private func validateGitHubWorkflows(in projectRoot: URL, targetName: String, swiftFiles: [URL]) {
+    guard !isTestTarget(in: swiftFiles, targetName: targetName),
+          !isWatchOrExtensionTarget(in: swiftFiles, targetName: targetName) else {
+        return
+    }
+
+    let fm = FileManager.default
+    let workflowsDir = projectRoot.appendingPathComponent(".github/workflows")
+    var isDir: ObjCBool = false
+    guard fm.fileExists(atPath: workflowsDir.path, isDirectory: &isDir), isDir.boolValue else {
+        Diagnostics.error(
+            "\(projectRoot.path):1: Missing .github/workflows directory. Add GraceAppsLibrary GitHub Actions workflows (trigger-xcode-cloud.yml, and sync-appstore.yml / sync-iaps.yml when Fastlane is configured)."
+        )
+        return
+    }
+
+    validateWorkflowFile(
+        candidates: ["trigger-xcode-cloud.yml"],
+        reusableWorkflow: "GraceAppsLibrary/.github/workflows/trigger-xcode-cloud.yml",
+        missingMessage: "\(workflowsDir.path):1: Missing .github/workflows/trigger-xcode-cloud.yml delegating to higracehuang/GraceAppsLibrary/.github/workflows/trigger-xcode-cloud.yml@main.",
+        in: workflowsDir
+    )
+
+    let hasFastlaneStoreSync = fm.fileExists(atPath: projectRoot.appendingPathComponent("fastlane/Fastfile").path) ||
+        fm.fileExists(atPath: projectRoot.appendingPathComponent("fastlane/metadata").path) ||
+        hasScreenshotsConfigFile(in: projectRoot)
+    if hasFastlaneStoreSync {
+        validateWorkflowFile(
+            candidates: ["sync-appstore.yml", "sync_app_store_connect.yml"],
+            reusableWorkflow: "GraceAppsLibrary/.github/workflows/sync-appstore.yml",
+            missingMessage: "\(workflowsDir.path):1: Fastlane / screenshots are configured, but .github/workflows/sync-appstore.yml is missing.",
+            skipReferenceFor: ["sync_app_store_connect.yml"],
+            in: workflowsDir
+        )
+    }
+
+    let usesPurchaseCoordinator = swiftFiles.contains { fileURL in
+        guard let contents = try? String(contentsOf: fileURL, encoding: .utf8) else { return false }
+        return stripComments(from: contents).contains("UniversalPurchaseCoordinator")
+    }
+    let hasIAPsDir = fm.fileExists(atPath: projectRoot.appendingPathComponent("fastlane/iaps").path)
+    if usesPurchaseCoordinator || hasIAPsDir {
+        validateWorkflowFile(
+            candidates: ["sync-iaps.yml"],
+            reusableWorkflow: "GraceAppsLibrary/.github/workflows/sync-iaps.yml",
+            missingMessage: "\(workflowsDir.path):1: In-app purchases are configured, but .github/workflows/sync-iaps.yml is missing.",
+            in: workflowsDir
+        )
+    }
+}
+
+private func validateWorkflowFile(
+    candidates: [String],
+    reusableWorkflow: String,
+    missingMessage: String,
+    skipReferenceFor: Set<String> = [],
+    in workflowsDir: URL
+) {
+    let fm = FileManager.default
+    guard let matchedName = candidates.first(where: { fm.fileExists(atPath: workflowsDir.appendingPathComponent($0).path) }) else {
+        Diagnostics.error(missingMessage)
+        return
+    }
+    guard !skipReferenceFor.contains(matchedName) else { return }
+
+    let workflowURL = workflowsDir.appendingPathComponent(matchedName)
+    if let content = try? String(contentsOf: workflowURL, encoding: .utf8),
+       !content.contains(reusableWorkflow) {
+        Diagnostics.error(
+            "\(workflowURL.path):1: \(matchedName) must delegate to higracehuang/\(reusableWorkflow)@main."
+        )
     }
 }
