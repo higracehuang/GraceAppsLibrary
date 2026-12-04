@@ -73,6 +73,24 @@ def upload_marketing_impl(options)
     deliver_opts[:app_version] = target_version
   end
 
+  # Work around fastlane/fastlane#20538 on first-time app versions without AppStoreReviewDetail
+  require "deliver"
+  require "deliver/upload_metadata"
+  if (::Deliver::UploadMetadata.method_defined?(:review_attachment_file) ||
+      ::Deliver::UploadMetadata.private_method_defined?(:review_attachment_file)) &&
+     !::Deliver::UploadMetadata.private_method_defined?(:gal_orig_review_attachment_file)
+    ::Deliver::UploadMetadata.class_eval do
+      alias_method :gal_orig_review_attachment_file, :review_attachment_file
+      define_method(:review_attachment_file) do |version|
+        gal_orig_review_attachment_file(version)
+      rescue RuntimeError => e
+        raise unless e.message.include?("No data") && !options[:app_review_attachment_file]
+        UI.message("Skipping review_attachment_file (no AppStoreReviewDetail exists yet for this version)")
+      end
+      private :review_attachment_file, :gal_orig_review_attachment_file
+    end
+  end
+
   deliver(deliver_opts)
 end
 
