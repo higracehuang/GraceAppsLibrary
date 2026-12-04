@@ -1329,6 +1329,10 @@ private func validateGitHubWorkflows(in projectRoot: URL, targetName: String, sw
             skipReferenceFor: ["sync_app_store_connect.yml"],
             in: workflowsDir
         )
+        validateFastfileLane(
+            laneName: "upload_marketing",
+            in: projectRoot
+        )
     }
 
     let usesPurchaseCoordinator = swiftFiles.contains { fileURL in
@@ -1342,6 +1346,29 @@ private func validateGitHubWorkflows(in projectRoot: URL, targetName: String, sw
             reusableWorkflow: "GraceAppsLibrary/.github/workflows/sync-iaps.yml",
             missingMessage: "\(workflowsDir.path):1: In-app purchases are configured, but .github/workflows/sync-iaps.yml is missing.",
             in: workflowsDir
+        )
+        validateFastfileLane(
+            laneName: "update_iap_names",
+            in: projectRoot
+        )
+    }
+}
+
+private func validateFastfileLane(laneName: String, in projectRoot: URL) {
+    let fm = FileManager.default
+    let fastfileURL = projectRoot.appendingPathComponent("fastlane/Fastfile")
+    guard fm.fileExists(atPath: fastfileURL.path),
+          let content = try? String(contentsOf: fastfileURL, encoding: .utf8) else {
+        Diagnostics.error(
+            "\(projectRoot.path):1: Missing fastlane/Fastfile importing GraceAppsLibrary/fastlane/Fastfile or defining 'lane :\(laneName)'."
+        )
+        return
+    }
+    let importsGALFastfile = content.contains("GraceAppsLibrary") && content.contains("fastlane/Fastfile")
+    let definesLane = content.range(of: #"\blane\s+:"# + NSRegularExpression.escapedPattern(for: laneName) + #"\b"#, options: .regularExpression) != nil
+    if !importsGALFastfile && !definesLane {
+        Diagnostics.error(
+            "\(fastfileURL.path):1: fastlane/Fastfile must import GraceAppsLibrary/fastlane/Fastfile or define 'lane :\(laneName)' for GitHub Actions workflows."
         )
     }
 }
