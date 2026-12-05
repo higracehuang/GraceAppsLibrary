@@ -3,11 +3,18 @@
 Release notes for GraceAppsLibrary, newest first. One section per release,
 each change listed with the feature name first.
 
+## 1.42.2 — Dec 4, 2026
+
+- Sharing: New 3-layer result and image-card sharing toolkit (GraceShareRenderer, GraceSharePreviewSheet, GraceShareCardContainer with Bento/pill primitives and card header/footer, plus an iPad-safe share/pasteboard presenter), localized in 8 languages.
+- Platform: Minimum iOS version raised from 15 to 16.
+- Validator: Build-time checks now enforce standard GitHub Actions workflows, requiring trigger-xcode-cloud.yml and, when Fastlane or IAPs are configured, sync-appstore.yml and sync-iaps.yml delegating to GAL's reusable workflows.
+- Validator: Build-time validation that the Fastfile imports GAL's Fastfile or defines the upload_marketing and update_iap_names lanes required by the GitHub Actions workflows.
+- Fastlane: Uploading marketing metadata no longer fails on first-time app versions without an AppStoreReviewDetail; the review attachment step is skipped when no attachment is configured.
+
 ## 1.42.1 — Dec 1, 2026
 
 - Fastlane: Fastlane is now managed centrally by GAL workflows, with a new reusable sync-iaps workflow for syncing IAP and subscription names to App Store Connect, and workflows install Fastlane directly when an app has no Gemfile.
 - Validator: New build-time warning when an app repo still has a Gemfile or Gemfile.lock, since Fastlane and Ruby dependencies are now managed centrally by GraceAppsLibrary workflows.
-
 ## 1.42.0 — Nov 30, 2026
 
 - Apple Watch: New standalone GraceAppsLibraryWatch target with WatchSyncChannel, GraceWatchLogger, complication views, iCloud status, empty state, progress ring, and haptics, localized in 8 languages.
@@ -28,7 +35,6 @@ each change listed with the feature name first.
 ### Migration
 
 Marked UXPolicy.standard in UXPolicy.swift, ReviewPromptManager.recordPositiveValueMoment, requestReviewIfPositiveValueMoment, and recordMilestone in ReviewPromptManager.swift, UXAction.releaseNotes in UXAction.swift, the universalPaywall view modifiers in UniversalPaywallSheet.swift, and the String-keyed free-tier limit overloads in UniversalPurchaseCoordinator.swift internal, so client apps go through UXFlowOrchestrator actions, enum-keyed free-tier limits, and the paywall presenter instead.
-
 ## 1.41.1 — Nov 21, 2026
 
 - Review Prompt: An ad or a paywall in the same flow now suppresses the rating prompt.
@@ -38,7 +44,6 @@ Marked UXPolicy.standard in UXPolicy.swift, ReviewPromptManager.recordPositiveVa
 ### Migration
 
 Marked ReviewPromptManager.requestReviewIfEligible internal in ReviewPromptManager.swift, so client apps go through UXFlowOrchestrator + UXAction.ratingPrompt.
-
 ## 1.41.0 — Nov 20, 2026
 
 - iCloud: New CloudKitSyncManager, plus ready-made iCloud sync views (CloudKitSyncSectionView and iCloudSyncView).
@@ -49,7 +54,6 @@ Marked ReviewPromptManager.requestReviewIfEligible internal in ReviewPromptManag
 ### Migration
 
 Marked all 4 requestDirectReviewIfEligible overloads internal in ReviewPromptManager.swift, matching requestReviewIfNecessary, showAd, and graceReleaseNotes so client apps go through UXFlowOrchestrator + UXAction.ratingPrompt.
-
 ## 1.40.1 — Nov 19, 2026
 
 - UX Flow: Release notes now run through the orchestrator, with a settled callback, priority queue re-sorting, and duplicate actions removed by ID.
@@ -58,7 +62,6 @@ Marked all 4 requestDirectReviewIfEligible overloads internal in ReviewPromptMan
 - AdMob: Showing ads is internal now, so ads only present through the orchestrator.
 - Logger: New error-level convenience method in GraceLogger.
 - CI / Fastlane: Added reusable `sync-appstore.yml` GitHub Actions workflow for cross-app metadata and screenshot syncing.
-
 ## 1.40.0 — Nov 18, 2026
 
 - AdMob: New GraceAppsLibraryAdMob product with a universal ad coordinator, just-in-time ad preload, and session reset.
@@ -69,12 +72,10 @@ Marked all 4 requestDirectReviewIfEligible overloads internal in ReviewPromptMan
 - Debug Menu: New universal debug menu, debug link, and developer section for settings screens.
 - UX Flow: New UX moments template, and a validator that checks UI test coverage of UX moments.
 - Fastlane: Centralized Fastfile for cross-app automation.
-
 ## 1.39.1 — Nov 13, 2026
 
 - UX Flow: Action IDs are strongly typed now (UXActionID).
 - Screenshots: Better detection of when a screenshot is ready to capture.
-
 ## 1.39.0 — Nov 13, 2026
 
 - UX Flow: New UXFlowOrchestrator runs paywalls, review prompts, and ads in one queue, with tags, a standard policy, and scoped flows.
@@ -82,15 +83,9 @@ Marked all 4 requestDirectReviewIfEligible overloads internal in ReviewPromptMan
 - Review Prompt: New ratingPrompt action, and a helper to open the App Store review page.
 - Testing: Mock view controllers for the review prompt and interstitial ads.
 - Docs: README covers the orchestrator and the pacing engines.
-
 ## 1.38.1 — Nov 10, 2026
 
 - Review Prompt: Fixed the rating prompt being cancelled when a sheet dismisses, and added a simple no-argument way to show the native prompt.
 - CI: Runner image updated to macos-15.
 
-## 1.38.0 — Nov 4, 2026
-
-- Screenshots: Apple Watch screenshots are supported in the generator, with balanced spacing and a circular watch backdrop.
-- Screenshots: Dual-device slides with a secondary mockup, brand badge headers, and fixed carousel alignment and scrolling.
-
-<!-- gal-notes-sha: bc071f9d5f21ec68c2149f07425c1d1408bd7fda -->
+<!-- gal-notes-sha: 523b5018f62afdee06e7d865af5d71851eb7a670 -->
