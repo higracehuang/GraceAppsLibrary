@@ -182,12 +182,97 @@ for item in available:
     fi
 fi
 
-# Detect Xcode project if present in current directory
-XCODE_PROJECT=$(find . -maxdepth 1 -name "*.xcodeproj" -o -name "*.xcworkspace" | head -n 1 || true)
+# Detect Xcode workspace or project in current directory (preferring .xcworkspace)
+XCODE_PROJECT=$(find . -maxdepth 1 -name "*.xcworkspace" | head -n 1 || true)
+if [[ -z "$XCODE_PROJECT" ]]; then
+    XCODE_PROJECT=$(find . -maxdepth 1 -name "*.xcodeproj" | head -n 1 || true)
+fi
 PROJECT_NAME=""
+XCODE_CONTAINER_ARG=()
 if [[ -n "$XCODE_PROJECT" ]]; then
     PROJECT_NAME=$(basename "$XCODE_PROJECT" | sed -E 's/\.(xcodeproj|xcworkspace)$//')
+    if [[ "$XCODE_PROJECT" == *.xcworkspace ]]; then
+        XCODE_CONTAINER_ARG=(-workspace "$XCODE_PROJECT")
+    else
+        XCODE_CONTAINER_ARG=(-project "$XCODE_PROJECT")
+    fi
 fi
+
+# Auto-detect the best iOS app scheme via `xcodebuild -list -json`
+detect_scheme() {
+    local list_json
+    list_json=$(xcodebuild "${XCODE_CONTAINER_ARG[@]}" -list -json 2>/dev/null || true)
+    if [[ -z "$list_json" ]]; then
+        return 1
+    fi
+
+    python3 -c '
+import json, re, sys
+
+project_name = sys.argv[1]
+raw = sys.stdin.read().strip()
+if not raw:
+    sys.exit(1)
+
+try:
+    data = json.loads(raw)
+except Exception:
+    sys.exit(1)
+
+container = data.get("workspace") or data.get("project") or {}
+schemes = container.get("schemes") or []
+targets = set(container.get("targets") or [])
+
+if not schemes:
+    sys.exit(2)
+
+def is_non_app(name):
+    return bool(
+        re.search(r"(?:Tests|UITests|Extension|Widget|Watch(?:App)?|-Stripped)$", name, re.IGNORECASE)
+        or re.search(r"(?:^|[\s(-])(?:macOS|tvOS|visionOS|watchOS)\)?$", name, re.IGNORECASE)
+    )
+
+# 1. Exact match with project name
+if project_name in schemes:
+    print(project_name)
+    sys.exit(0)
+
+# 2. Common iOS scheme naming variants
+for suffix in (" (iOS)", "-iOS", " iOS"):
+    candidate = f"{project_name}{suffix}"
+    if candidate in schemes:
+        print(candidate)
+        sys.exit(0)
+
+# 3. Filter out tests, extensions, widgets, and non-iOS platform schemes
+candidates = [s for s in schemes if not is_non_app(s)]
+
+# 4. Prefer schemes matching a local project target (excludes SPM dependency schemes)
+if targets:
+    target_candidates = [s for s in candidates if s in targets]
+    if target_candidates:
+        candidates = target_candidates
+
+# 5. Prefer schemes starting with the project name (case-insensitive)
+proj_lower = project_name.lower()
+prefix_candidates = [s for s in candidates if s.lower().startswith(proj_lower)]
+if prefix_candidates:
+    candidates = prefix_candidates
+
+# 6. Prefer iOS-tagged schemes if multiple remain
+ios_candidates = [s for s in candidates if re.search(r"\biOS\b", s, re.IGNORECASE)]
+if len(ios_candidates) == 1:
+    print(ios_candidates[0])
+    sys.exit(0)
+
+if len(candidates) == 1:
+    print(candidates[0])
+    sys.exit(0)
+
+print("Available schemes: " + ", ".join(schemes), file=sys.stderr)
+sys.exit(2)
+' "$PROJECT_NAME" <<< "$list_json"
+}
 
 # Handle build flag or missing app path
 if [[ "$DO_BUILD" = true ]] || [[ -z "$APP_PATH" ]]; then
@@ -210,24 +295,35 @@ if [[ "$DO_BUILD" = true ]] || [[ -z "$APP_PATH" ]]; then
         APP_PATH="$FOUND_APP"
         echo -e "${GREEN}✓${NC} Found existing build: ${CYAN}${APP_PATH}${NC}"
     elif [[ -n "$XCODE_PROJECT" ]]; then
-        echo -e "${YELLOW}!${NC} No existing build found. Building ${BOLD}${PROJECT_NAME}${NC}..."
-        
-        SCHEME_ARG=()
-        if [[ -n "$TARGET_SCHEME" ]]; then
-            SCHEME_ARG=(-scheme "$TARGET_SCHEME")
-        else
-            SCHEME_ARG=(-scheme "$PROJECT_NAME")
+        if [[ -z "$TARGET_SCHEME" ]]; then
+            echo -e "${CYAN}==>${NC} Detecting Xcode scheme for ${BOLD}${PROJECT_NAME}${NC}..."
+            DETECT_STATUS=0
+            DETECTED_SCHEME=$(detect_scheme) || DETECT_STATUS=$?
+            if [[ "$DETECT_STATUS" -eq 0 ]] && [[ -n "$DETECTED_SCHEME" ]]; then
+                TARGET_SCHEME="$DETECTED_SCHEME"
+            elif [[ "$DETECT_STATUS" -eq 2 ]]; then
+                echo -e "${RED}Error: Could not unambiguously auto-detect an iOS app scheme. Pass -s <scheme>.${NC}"
+                exit 1
+            else
+                TARGET_SCHEME="$PROJECT_NAME"
+            fi
         fi
+
+        echo -e "${YELLOW}!${NC} No existing build found. Building ${BOLD}${PROJECT_NAME}${NC} (scheme: ${CYAN}${TARGET_SCHEME}${NC})..."
 
         # Build using standard Xcode DerivedData to keep repository and git status 100% clean
         xcodebuild \
-            "${SCHEME_ARG[@]}" \
+            "${XCODE_CONTAINER_ARG[@]}" \
+            -scheme "$TARGET_SCHEME" \
             -configuration "$BUILD_CONFIG" \
             -destination "generic/platform=iOS" \
             build
 
         # Locate the freshly built .app in DerivedData
         FOUND_APP=$(find ~/Library/Developer/Xcode/DerivedData -not -path "*/Index.noindex/*" -maxdepth 6 -type d -path "*/${PROJECT_NAME}-*/Build/Products/${BUILD_CONFIG}-iphoneos/${PROJECT_NAME}.app" 2>/dev/null | head -n 1 || true)
+        if [[ -z "$FOUND_APP" ]]; then
+            FOUND_APP=$(find ~/Library/Developer/Xcode/DerivedData -not -path "*/Index.noindex/*" -maxdepth 6 -type d -path "*/${PROJECT_NAME}-*/Build/Products/${BUILD_CONFIG}-iphoneos/*.app" 2>/dev/null | head -n 1 || true)
+        fi
         if [[ -n "$FOUND_APP" ]]; then
             APP_PATH="$FOUND_APP"
         else
