@@ -24,6 +24,17 @@ public struct PositiveValueMoment: RawRepresentable, Equatable, Hashable, Expres
     public static let milestoneReached = PositiveValueMoment(rawValue: "milestone_reached")
 }
 
+/// Recorded milestone entry stored for debug inspection.
+public struct ReviewMilestoneRecord: Codable, Equatable, Sendable {
+    public let name: String
+    public let date: Date
+
+    public init(name: String, date: Date = Date()) {
+        self.name = name
+        self.date = date
+    }
+}
+
 /// Presentation style for the rating prompt.
 public enum ReviewPromptStyle: Sendable {
     /// Frictionless 1-step direct native StoreKit prompt (maximizes rating volume).
@@ -39,19 +50,22 @@ public struct ReviewPromptConfig: Sendable {
     public var minActiveDays: Int
     public var minMilestoneEvents: Int
     public var ignorePatchVersions: Bool
+    public var milestoneTriggers: [String]
 
     public init(
         style: ReviewPromptStyle = .directNative,
         minDaysBetweenPrompts: Int = 30,
         minActiveDays: Int = 2,
         minMilestoneEvents: Int = 2,
-        ignorePatchVersions: Bool = true
+        ignorePatchVersions: Bool = true,
+        milestoneTriggers: [String] = []
     ) {
         self.style = style
         self.minDaysBetweenPrompts = minDaysBetweenPrompts
         self.minActiveDays = minActiveDays
         self.minMilestoneEvents = minMilestoneEvents
         self.ignorePatchVersions = ignorePatchVersions
+        self.milestoneTriggers = milestoneTriggers
     }
 }
 
@@ -91,6 +105,7 @@ public final class ReviewPromptManager {
         static let milestoneCountKey = "GraceApps_Review_MilestoneCount"
         static let lastMilestoneNameKey = "GraceApps_Review_LastMilestoneName"
         static let lastMilestoneDateKey = "GraceApps_Review_LastMilestoneDate"
+        static let milestoneHistoryKey = "GraceApps_Review_MilestoneHistory"
     }
 
     private var appName: String {
@@ -151,6 +166,15 @@ public final class ReviewPromptManager {
         UserDefaults.standard.object(forKey: SettingKeys.lastMilestoneDateKey) as? Date
     }
 
+    /// Chronological list of recent recorded milestone events (capped at the latest 20).
+    public var milestoneHistory: [ReviewMilestoneRecord] {
+        guard let data = UserDefaults.standard.data(forKey: SettingKeys.milestoneHistoryKey),
+              let decoded = try? JSONDecoder().decode([ReviewMilestoneRecord].self, from: data) else {
+            return []
+        }
+        return decoded
+    }
+
     /// Records an active calendar day session for value gating.
     /// Internal only: invoked automatically via `ReviewPromptManager.appInit()`.
     internal func recordDailySession(now: Date = Date()) {
@@ -166,10 +190,21 @@ public final class ReviewPromptManager {
 
     /// Records a milestone action event.
     public func recordMilestoneEvent(_ name: String = "milestone") {
+        let now = Date()
         let count = UserDefaults.standard.integer(forKey: SettingKeys.milestoneCountKey) + 1
         UserDefaults.standard.set(count, forKey: SettingKeys.milestoneCountKey)
         UserDefaults.standard.set(name, forKey: SettingKeys.lastMilestoneNameKey)
-        UserDefaults.standard.set(Date(), forKey: SettingKeys.lastMilestoneDateKey)
+        UserDefaults.standard.set(now, forKey: SettingKeys.lastMilestoneDateKey)
+
+        var history = milestoneHistory
+        history.append(ReviewMilestoneRecord(name: name, date: now))
+        if history.count > 20 {
+            history.removeFirst(history.count - 20)
+        }
+        if let encoded = try? JSONEncoder().encode(history) {
+            UserDefaults.standard.set(encoded, forKey: SettingKeys.milestoneHistoryKey)
+        }
+
         GraceLogger.info("Recorded milestone event '\(name)' (total: \(count))", category: .review)
     }
 
@@ -464,6 +499,7 @@ public final class ReviewPromptManager {
         UserDefaults.standard.removeObject(forKey: SettingKeys.milestoneCountKey)
         UserDefaults.standard.removeObject(forKey: SettingKeys.lastMilestoneNameKey)
         UserDefaults.standard.removeObject(forKey: SettingKeys.lastMilestoneDateKey)
+        UserDefaults.standard.removeObject(forKey: SettingKeys.milestoneHistoryKey)
         UserDefaults.standard.removeObject(forKey: SettingKeys.lastDailyCheckDateKey)
         UserDefaults.standard.removeObject(forKey: "GraceApps_Review_LastEngagementDate")
         for key in UserDefaults.standard.dictionaryRepresentation().keys {

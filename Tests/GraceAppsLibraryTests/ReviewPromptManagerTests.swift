@@ -420,10 +420,12 @@ final class ReviewPromptManagerTests: XCTestCase {
         XCTAssertNotNil(manager.lastMilestoneDate)
         XCTAssertTrue(Calendar.current.isDateInToday(manager.lastMilestoneDate!))
         XCTAssertEqual(manager.milestoneCount, 1)
+        XCTAssertEqual(manager.milestoneHistory.map(\.name), ["coins_awarded"])
 
         manager.recordMilestoneEvent("reward_redeemed")
         XCTAssertEqual(manager.lastMilestoneName, "reward_redeemed")
         XCTAssertEqual(manager.milestoneCount, 2)
+        XCTAssertEqual(manager.milestoneHistory.map(\.name), ["coins_awarded", "reward_redeemed"])
     }
 
     @MainActor
@@ -438,8 +440,21 @@ final class ReviewPromptManagerTests: XCTestCase {
         XCTAssertEqual(manager.milestoneCount, 0)
         XCTAssertNil(manager.lastMilestoneName)
         XCTAssertNil(manager.lastMilestoneDate)
+        XCTAssertTrue(manager.milestoneHistory.isEmpty)
         XCTAssertNil(manager.lastPromptDate)
         XCTAssertNil(manager.lastVersionPrompted)
+    }
+
+    @MainActor
+    func testMilestoneHistoryCapsAtTwentyRecords() {
+        let manager = ReviewPromptManager.shared
+        for index in 1...25 {
+            manager.recordMilestoneEvent("m_\(index)")
+        }
+        XCTAssertEqual(manager.milestoneCount, 25)
+        XCTAssertEqual(manager.milestoneHistory.count, 20)
+        XCTAssertEqual(manager.milestoneHistory.first?.name, "m_6")
+        XCTAssertEqual(manager.milestoneHistory.last?.name, "m_25")
     }
 
     @MainActor
@@ -462,6 +477,10 @@ final class ReviewPromptManagerTests: XCTestCase {
         XCTAssertEqual(config.minActiveDays, 2)
         XCTAssertEqual(config.minMilestoneEvents, 2)
         XCTAssertTrue(config.ignorePatchVersions)
+        XCTAssertTrue(config.milestoneTriggers.isEmpty)
+
+        let customConfig = ReviewPromptConfig(milestoneTriggers: ["row_milestone", "target_completed"])
+        XCTAssertEqual(customConfig.milestoneTriggers, ["row_milestone", "target_completed"])
     }
 
     @MainActor

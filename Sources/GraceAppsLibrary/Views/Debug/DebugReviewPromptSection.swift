@@ -4,6 +4,8 @@ import SwiftUI
 public struct DebugReviewPromptSection: View {
     @State private var alertMessage: String?
     @State private var showingAlert = false
+    @State private var isMilestoneHistoryExpanded = true
+    @State private var isTriggersExpanded = true
     
     public init() {}
     
@@ -36,11 +38,30 @@ public struct DebugReviewPromptSection: View {
                     .foregroundColor(ReviewPromptManager.shared.hasPassedCooldown() ? .green : .orange)
             }
 
+            let activeDays = ReviewPromptManager.shared.activeDaysCount
+            let minActiveDays = ReviewPromptManager.shared.config.minActiveDays
             HStack {
-                Text("Active Days / Milestones")
+                Text("Active Days")
                 Spacer()
-                Text("\(ReviewPromptManager.shared.activeDaysCount)d / \(ReviewPromptManager.shared.milestoneCount)m")
-                    .foregroundColor(.secondary)
+                Text("\(activeDays) / \(minActiveDays)")
+                    .foregroundColor(activeDays >= minActiveDays ? .green : .secondary)
+            }
+
+            let milestones = ReviewPromptManager.shared.milestoneCount
+            let minMilestones = ReviewPromptManager.shared.config.minMilestoneEvents
+            HStack {
+                Text("Milestones")
+                Spacer()
+                Text("\(milestones) / \(minMilestones)")
+                    .foregroundColor(milestones >= minMilestones ? .green : .secondary)
+            }
+
+            let thresholdMet = ReviewPromptManager.shared.hasMetValueThreshold()
+            HStack {
+                Text("Value Threshold Met")
+                Spacer()
+                Text(thresholdMet ? "Yes" : "No")
+                    .foregroundColor(thresholdMet ? .green : .orange)
             }
 
             HStack {
@@ -57,6 +78,73 @@ public struct DebugReviewPromptSection: View {
                 } else {
                     Text("None")
                         .foregroundColor(.secondary)
+                }
+            }
+
+            let rawHistory = ReviewPromptManager.shared.milestoneHistory
+            let historyCounts = Dictionary(rawHistory.map { ($0.name, 1) }, uniquingKeysWith: +)
+            let configuredTriggers = ReviewPromptManager.shared.config.milestoneTriggers
+            let extraTriggers = rawHistory.map(\.name).filter { !configuredTriggers.contains($0) }
+            var seenTrigger = Set<String>()
+            let allTriggers = (configuredTriggers + extraTriggers).filter { seenTrigger.insert($0).inserted }
+
+            if allTriggers.isEmpty {
+                HStack {
+                    Text("Review Triggers")
+                    Spacer()
+                    Text("None configured")
+                        .foregroundColor(.secondary)
+                }
+            } else {
+                DisclosureGroup(
+                    "Review Triggers (\(allTriggers.count))",
+                    isExpanded: $isTriggersExpanded
+                ) {
+                    ForEach(allTriggers, id: \.self) { trigger in
+                        let hitCount = historyCounts[trigger] ?? 0
+                        HStack {
+                            Text(trigger)
+                                .font(.caption)
+                                .foregroundColor(.primary)
+                            Spacer()
+                            if hitCount > 0 {
+                                Label("×\(hitCount)", systemImage: "checkmark.circle.fill")
+                                    .font(.caption2)
+                                    .foregroundColor(.green)
+                            } else {
+                                Text("Pending")
+                                    .font(.caption2)
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                    }
+                }
+            }
+
+            let history = Array(rawHistory.reversed().enumerated())
+            if history.isEmpty {
+                HStack {
+                    Text("Recorded Milestones")
+                    Spacer()
+                    Text("None")
+                        .foregroundColor(.secondary)
+                }
+            } else {
+                DisclosureGroup(
+                    "Recorded Milestones (\(history.count))",
+                    isExpanded: $isMilestoneHistoryExpanded
+                ) {
+                    ForEach(history, id: \.offset) { _, record in
+                        HStack {
+                            Text(record.name)
+                                .font(.caption)
+                                .foregroundColor(.primary)
+                            Spacer()
+                            Text(record.date.formatted(date: .abbreviated, time: .shortened))
+                                .font(.caption2)
+                                .foregroundColor(.secondary)
+                        }
+                    }
                 }
             }
 
