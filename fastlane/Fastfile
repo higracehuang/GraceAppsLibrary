@@ -102,7 +102,46 @@ def asc_error_detail(error)
   end
 end
 
-def iap_localizations_need_update?(existing_locs, desired_localizations)
+PRODUCT_LOC_SPECS = {
+  iap: {
+    label: "In-App Purchase",
+    versions_path: ->(id) { "v2/inAppPurchases/#{id}/versions" },
+    create_version_path: "v1/inAppPurchaseVersions",
+    version_type: "inAppPurchaseVersions",
+    parent_rel_key: "inAppPurchase",
+    parent_type: "inAppPurchases",
+    version_locs_path: ->(vid) { "v1/inAppPurchaseVersions/#{vid}/localizations" },
+    v2_locs_path: "v2/inAppPurchaseLocalizations",
+    loc_type: "inAppPurchaseLocalizations",
+    version_rel_key: "inAppPurchaseVersion",
+    legacy_locs_paths: lambda { |id|
+      [
+        "v2/inAppPurchases/#{id}/inAppPurchaseLocalizations",
+        "v1/inAppPurchasesV2/#{id}/inAppPurchaseLocalizations",
+        "v1/inAppPurchases/#{id}/inAppPurchaseLocalizations"
+      ]
+    },
+    legacy_locs_path: "v1/inAppPurchaseLocalizations",
+    legacy_parent_rel_key: "inAppPurchaseV2"
+  },
+  subscription: {
+    label: "Subscription",
+    versions_path: ->(id) { "v1/subscriptions/#{id}/versions" },
+    create_version_path: "v1/subscriptionVersions",
+    version_type: "subscriptionVersions",
+    parent_rel_key: "subscription",
+    parent_type: "subscriptions",
+    version_locs_path: ->(vid) { "v1/subscriptionVersions/#{vid}/localizations" },
+    v2_locs_path: "v2/subscriptionLocalizations",
+    loc_type: "subscriptionLocalizations",
+    version_rel_key: "subscriptionVersion",
+    legacy_locs_paths: ->(id) { ["v1/subscriptions/#{id}/subscriptionLocalizations"] },
+    legacy_locs_path: "v1/subscriptionLocalizations",
+    legacy_parent_rel_key: "subscription"
+  }
+}.freeze
+
+def localizations_need_update?(existing_locs, desired_localizations)
   desired_localizations.any? do |locale, loc_data|
     existing = existing_locs.find { |l| l.dig("attributes", "locale") == locale }
     !existing ||
@@ -111,17 +150,18 @@ def iap_localizations_need_update?(existing_locs, desired_localizations)
   end
 end
 
-def fetch_legacy_iap_localizations(client, item_id)
-  locs_resp = (client.get("v2/inAppPurchases/#{item_id}/inAppPurchaseLocalizations", { "limit" => 200 }) rescue nil) ||
-              (client.get("v1/inAppPurchasesV2/#{item_id}/inAppPurchaseLocalizations", { "limit" => 200 }) rescue nil) ||
-              (client.get("v1/inAppPurchases/#{item_id}/inAppPurchaseLocalizations", { "limit" => 200 }) rescue nil)
-  locs_resp&.body&.[]("data") || []
+def fetch_legacy_localizations(client, item_id, spec)
+  spec[:legacy_locs_paths].call(item_id).each do |path|
+    resp = client.get(path, { "limit" => 200 }) rescue nil
+    return resp.body["data"] || [] if resp
+  end
+  []
 end
 
-def resolve_iap_localizations_target(client, item_id, desired_localizations)
-  versions_resp = client.get("v2/inAppPurchases/#{item_id}/versions", { "limit" => 200 }) rescue nil
+def resolve_localizations_target(client, item_id, desired_localizations, spec)
+  versions_resp = client.get(spec[:versions_path].call(item_id), { "limit" => 200 }) rescue nil
   unless versions_resp
-    return { version_id: nil, existing_locs: fetch_legacy_iap_localizations(client, item_id), use_v2: false }
+    return { version_id: nil, existing_locs: fetch_legacy_localizations(client, item_id, spec), use_v2: false }
   end
 
   versions = versions_resp.body["data"] || []
@@ -130,29 +170,31 @@ def resolve_iap_localizations_target(client, item_id, desired_localizations)
 
   if draft_version
     version_id = draft_version["id"]
-    locs_resp = client.get("v1/inAppPurchaseVersions/#{version_id}/localizations", { "limit" => 200 })
+    locs_resp = client.get(spec[:version_locs_path].call(version_id), { "limit" => 200 })
     return { version_id: version_id, existing_locs: locs_resp.body["data"] || [], use_v2: true }
   end
 
-  latest_version = versions.max_by { |v| v.dig("attributes", "version").to_i }
+  latest_version = versions.max_by do |v|
+    [v.dig("attributes", "version").to_i, v.dig("attributes", "state") == "APPROVED" ? 1 : 0]
+  end
   if latest_version
-    latest_locs = (client.get("v1/inAppPurchaseVersions/#{latest_version['id']}/localizations", { "limit" => 200 }).body["data"] || []) rescue []
-    unless iap_localizations_need_update?(latest_locs, desired_localizations)
+    latest_locs = (client.get(spec[:version_locs_path].call(latest_version["id"]), { "limit" => 200 }).body["data"] || []) rescue []
+    unless localizations_need_update?(latest_locs, desired_localizations)
       return { version_id: latest_version["id"], existing_locs: latest_locs, use_v2: true }
     end
   end
 
-  UI.message("Creating new draft In-App Purchase version...")
-  new_ver_resp = client.post("v1/inAppPurchaseVersions", {
+  UI.message("Creating new draft #{spec[:label]} version...")
+  new_ver_resp = client.post(spec[:create_version_path], {
     data: {
-      type: "inAppPurchaseVersions",
+      type: spec[:version_type],
       relationships: {
-        inAppPurchase: { data: { type: "inAppPurchases", id: item_id } }
+        spec[:parent_rel_key] => { data: { type: spec[:parent_type], id: item_id } }
       }
     }
   })
   new_version_id = new_ver_resp.body.dig("data", "id")
-  locs_resp = client.get("v1/inAppPurchaseVersions/#{new_version_id}/localizations", { "limit" => 200 })
+  locs_resp = client.get(spec[:version_locs_path].call(new_version_id), { "limit" => 200 })
   { version_id: new_version_id, existing_locs: locs_resp.body["data"] || [], use_v2: true }
 end
 
@@ -269,20 +311,14 @@ def update_iap_names_impl(options)
     end
 
     desired_locs = config["localizations"] || {}
+    spec = PRODUCT_LOC_SPECS[is_subscription ? :subscription : :iap]
 
-    # 2. Fetch existing localizations (subscriptions use v1; standard IAPs use v1 versions + v2 localizations)
+    # 2. Fetch existing localizations using versioned v2 endpoints (falling back to legacy v1 if needed)
     begin
-      if is_subscription
-        locs_resp = client.get("v1/subscriptions/#{item_id}/subscriptionLocalizations", { "limit" => 200 }) rescue nil
-        existing_locs = locs_resp&.body&.[]("data") || []
-        iap_version_id = nil
-        use_v2_iap_locs = false
-      else
-        iap_target = resolve_iap_localizations_target(client, item_id, desired_locs)
-        existing_locs = iap_target[:existing_locs]
-        iap_version_id = iap_target[:version_id]
-        use_v2_iap_locs = iap_target[:use_v2]
-      end
+      loc_target = resolve_localizations_target(client, item_id, desired_locs, spec)
+      existing_locs = loc_target[:existing_locs]
+      version_id = loc_target[:version_id]
+      use_v2_locs = loc_target[:use_v2]
     rescue => e
       error_detail = asc_error_detail(e)
       UI.error("Failed to prepare localizations for #{product_id}: #{error_detail}")
@@ -304,57 +340,37 @@ def update_iap_names_impl(options)
 
           if curr_name != desired_name || curr_desc != desired_desc
             UI.message("Updating [#{locale}] name to '#{desired_name}'...")
-            if is_subscription
-              client.patch("v1/subscriptionLocalizations/#{loc_id}", {
-                data: {
-                  type: "subscriptionLocalizations",
-                  id: loc_id,
-                  attributes: { name: desired_name, description: desired_desc }
-                }
-              })
-            else
-              patch_path = use_v2_iap_locs ? "v2/inAppPurchaseLocalizations/#{loc_id}" : "v1/inAppPurchaseLocalizations/#{loc_id}"
-              client.patch(patch_path, {
-                data: {
-                  type: "inAppPurchaseLocalizations",
-                  id: loc_id,
-                  attributes: { name: desired_name, description: desired_desc }
-                }
-              })
-            end
+            patch_base = use_v2_locs ? spec[:v2_locs_path] : spec[:legacy_locs_path]
+            client.patch("#{patch_base}/#{loc_id}", {
+              data: {
+                type: spec[:loc_type],
+                id: loc_id,
+                attributes: { name: desired_name, description: desired_desc }
+              }
+            })
             UI.success("  [#{locale}] updated successfully")
           else
             UI.message("  [#{locale}] is already up to date")
           end
         else
           UI.message("Creating [#{locale}] localization...")
-          if is_subscription
-            client.post("v1/subscriptionLocalizations", {
+          if use_v2_locs
+            client.post(spec[:v2_locs_path], {
               data: {
-                type: "subscriptionLocalizations",
+                type: spec[:loc_type],
                 attributes: { locale: locale, name: desired_name, description: desired_desc },
                 relationships: {
-                  subscription: { data: { type: "subscriptions", id: item_id } }
-                }
-              }
-            })
-          elsif use_v2_iap_locs
-            client.post("v2/inAppPurchaseLocalizations", {
-              data: {
-                type: "inAppPurchaseLocalizations",
-                attributes: { locale: locale, name: desired_name, description: desired_desc },
-                relationships: {
-                  inAppPurchaseVersion: { data: { type: "inAppPurchaseVersions", id: iap_version_id } }
+                  spec[:version_rel_key] => { data: { type: spec[:version_type], id: version_id } }
                 }
               }
             })
           else
-            client.post("v1/inAppPurchaseLocalizations", {
+            client.post(spec[:legacy_locs_path], {
               data: {
-                type: "inAppPurchaseLocalizations",
+                type: spec[:loc_type],
                 attributes: { locale: locale, name: desired_name, description: desired_desc },
                 relationships: {
-                  inAppPurchaseV2: { data: { type: "inAppPurchases", id: item_id } }
+                  spec[:legacy_parent_rel_key] => { data: { type: spec[:parent_type], id: item_id } }
                 }
               }
             })
