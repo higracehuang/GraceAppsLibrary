@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import Combine
 import StoreKit
 import UIKit
 import SwiftUI
@@ -24,6 +25,7 @@ public struct PositiveValueMoment: RawRepresentable, Equatable, Hashable, Expres
     public static let milestoneReached = PositiveValueMoment(rawValue: "milestone_reached")
 }
 
+#if DEBUG
 /// Recorded milestone entry stored for debug inspection.
 public struct ReviewMilestoneRecord: Codable, Equatable, Sendable {
     public let name: String
@@ -34,6 +36,7 @@ public struct ReviewMilestoneRecord: Codable, Equatable, Sendable {
         self.date = date
     }
 }
+#endif
 
 /// Presentation style for the rating prompt.
 public enum ReviewPromptStyle: Sendable {
@@ -88,11 +91,17 @@ public struct ReviewPromptConfig: Sendable {
 }
 
 @MainActor
-public final class ReviewPromptManager {
+public final class ReviewPromptManager: ObservableObject {
 
     public static let shared = ReviewPromptManager()
 
-    public var config: ReviewPromptConfig = ReviewPromptConfig()
+    @Published public private(set) var stateRevision: Int = 0
+
+    public var config: ReviewPromptConfig = ReviewPromptConfig() {
+        didSet {
+            stateRevision &+= 1
+        }
+    }
 
     public init(config: ReviewPromptConfig = ReviewPromptConfig()) {
         self.config = config
@@ -124,7 +133,9 @@ public final class ReviewPromptManager {
         static let milestoneCountKey = "GraceApps_Review_MilestoneCount"
         static let lastMilestoneNameKey = "GraceApps_Review_LastMilestoneName"
         static let lastMilestoneDateKey = "GraceApps_Review_LastMilestoneDate"
+        #if DEBUG
         static let milestoneHistoryKey = "GraceApps_Review_MilestoneHistory"
+        #endif
     }
 
     private var appName: String {
@@ -185,6 +196,7 @@ public final class ReviewPromptManager {
         UserDefaults.standard.object(forKey: SettingKeys.lastMilestoneDateKey) as? Date
     }
 
+    #if DEBUG
     /// Chronological list of recent recorded milestone events (capped at the latest 20).
     public var milestoneHistory: [ReviewMilestoneRecord] {
         guard let data = UserDefaults.standard.data(forKey: SettingKeys.milestoneHistoryKey),
@@ -193,6 +205,7 @@ public final class ReviewPromptManager {
         }
         return decoded
     }
+    #endif
 
     /// Records an active calendar day session for value gating.
     /// Internal only: invoked automatically via `ReviewPromptManager.appInit()`.
@@ -203,6 +216,7 @@ public final class ReviewPromptManager {
             let days = UserDefaults.standard.integer(forKey: SettingKeys.activeDaysCountKey) + 1
             UserDefaults.standard.set(days, forKey: SettingKeys.activeDaysCountKey)
             UserDefaults.standard.set(now, forKey: SettingKeys.lastActiveDateKey)
+            stateRevision &+= 1
             GraceLogger.info("Recorded active day: \(days)", category: .review)
         }
     }
@@ -234,6 +248,7 @@ public final class ReviewPromptManager {
         UserDefaults.standard.set(name, forKey: SettingKeys.lastMilestoneNameKey)
         UserDefaults.standard.set(now, forKey: SettingKeys.lastMilestoneDateKey)
 
+        #if DEBUG
         var history = milestoneHistory
         history.append(ReviewMilestoneRecord(name: name, date: now))
         if history.count > 20 {
@@ -242,7 +257,9 @@ public final class ReviewPromptManager {
         if let encoded = try? JSONEncoder().encode(history) {
             UserDefaults.standard.set(encoded, forKey: SettingKeys.milestoneHistoryKey)
         }
+        #endif
 
+        stateRevision &+= 1
         GraceLogger.info("Recorded milestone event '\(name)' (total: \(count))", category: .review)
     }
 
@@ -552,6 +569,7 @@ public final class ReviewPromptManager {
                 UserDefaults.standard.removeObject(forKey: key)
             }
         }
+        stateRevision &+= 1
         GraceLogger.info("Reset review prompt state for testing.", category: .debug)
     }
 
@@ -560,6 +578,7 @@ public final class ReviewPromptManager {
     public func suppressForTesting(version: String? = nil) {
         let targetVersion = version ?? releaseVersionNumber
         UserDefaults.standard.set(targetVersion, forKey: SettingKeys.lastVersionPromptedForReviewKey)
+        stateRevision &+= 1
         GraceLogger.info("Suppressed review prompt for testing (version: '\(targetVersion)').", category: .debug)
     }
 
@@ -597,6 +616,10 @@ public final class ReviewPromptManager {
             } else {
                 GraceLogger.info("App version changed ('\(storedVersion)' -> '\(currentVersion)'). Resetting milestone counter.", category: .app)
                 UserDefaults.standard.set(0, forKey: SettingKeys.milestoneCountKey)
+                #if DEBUG
+                UserDefaults.standard.removeObject(forKey: SettingKeys.milestoneHistoryKey)
+                #endif
+                shared.stateRevision &+= 1
             }
             UserDefaults.standard.set(currentVersion, forKey: SettingKeys.appVersionForStorageKey)
         } else {
@@ -768,6 +791,10 @@ Device: \(deviceModel) (\(osVersion))
         UserDefaults.standard.set(self.releaseVersionNumber, forKey: SettingKeys.lastVersionPromptedForReviewKey)
         UserDefaults.standard.set(date, forKey: SettingKeys.lastPromptDateKey)
         UserDefaults.standard.set(0, forKey: SettingKeys.milestoneCountKey)
+        #if DEBUG
+        UserDefaults.standard.removeObject(forKey: SettingKeys.milestoneHistoryKey)
+        #endif
+        stateRevision &+= 1
     }
 
     private func askForReview(retryCount: Int = 0, onPositive: @escaping () -> Void, onNegative: (() -> Void)?) {

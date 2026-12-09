@@ -2,16 +2,19 @@ import SwiftUI
 
 /// A reusable debug section for testing, diagnosing, and resetting ReviewPromptManager states.
 public struct DebugReviewPromptSection: View {
+    @ObservedObject private var reviewManager = ReviewPromptManager.shared
     @State private var alertMessage: String?
     @State private var showingAlert = false
     @State private var isMilestoneHistoryExpanded = true
     @State private var isTriggersExpanded = true
+    @State private var refreshNonce = 0
     
     public init() {}
     
     @ViewBuilder
     public var body: some View {
         #if DEBUG
+        let _ = (reviewManager.stateRevision, refreshNonce)
         Section(
             header: Text("App Reviews & Prompts"),
             footer: Text("Direct StoreKit is recommended for production. Quota protection requires \(ReviewPromptManager.shared.config.minDaysBetweenPrompts) days between prompts.")
@@ -193,6 +196,9 @@ public struct DebugReviewPromptSection: View {
             } label: {
                 Label("Reset Review State & Cooldown", systemImage: "star.slash")
             }
+        }
+        .onAppear {
+            refreshNonce &+= 1
         }
         .alert(isPresented: $showingAlert) {
             Alert(

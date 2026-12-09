@@ -77,6 +77,7 @@ final class ReviewPromptManagerTests: XCTestCase {
         let currentVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
         XCTAssertEqual(storedVersion, currentVersion)
         XCTAssertEqual(ReviewPromptManager.shared.milestoneCount, 0)
+        XCTAssertTrue(ReviewPromptManager.shared.milestoneHistory.isEmpty)
     }
     
     func testHasPromptYet() {
@@ -359,6 +360,7 @@ final class ReviewPromptManagerTests: XCTestCase {
 
         // In test mode, markPromptedForCurrentVersion() runs and resets milestoneCount to 0
         XCTAssertEqual(manager.milestoneCount, 0, "Milestone count should reset to 0 after prompt is presented")
+        XCTAssertTrue(manager.milestoneHistory.isEmpty, "Milestone history should reset alongside milestoneCount after prompt is presented")
     }
 
     @MainActor
@@ -501,15 +503,18 @@ final class ReviewPromptManagerTests: XCTestCase {
         XCTAssertTrue(manager.isRegisteredMilestone("debug_simulation"))
         XCTAssertFalse(manager.isRegisteredMilestone("typo_milestone"))
 
-        // Unregistered milestone must be rejected when milestoneTriggers is configured
+        // Recording an unregistered milestone still fails without bumping revision
+        let revBeforeRejected = manager.stateRevision
         manager.recordMilestoneEvent("typo_milestone")
         XCTAssertEqual(manager.milestoneCount, 0)
         XCTAssertTrue(manager.milestoneHistory.isEmpty)
+        XCTAssertEqual(manager.stateRevision, revBeforeRejected)
 
-        // Registered enum milestone must succeed
+        // Registered enum milestone must succeed and publish stateRevision change
         manager.recordMilestoneEvent(TestTrigger.rowMilestone)
         XCTAssertEqual(manager.milestoneCount, 1)
         XCTAssertEqual(manager.milestoneHistory.map(\.name), ["row_milestone"])
+        XCTAssertGreaterThan(manager.stateRevision, revBeforeRejected)
     }
 
     @MainActor
