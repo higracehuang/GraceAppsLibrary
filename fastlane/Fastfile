@@ -94,6 +94,68 @@ def upload_marketing_impl(options)
   deliver(deliver_opts)
 end
 
+def asc_error_detail(error)
+  if error.respond_to?(:response) && error.response
+    error.response[:body] || error.response.body
+  else
+    error.message
+  end
+end
+
+def iap_localizations_need_update?(existing_locs, desired_localizations)
+  desired_localizations.any? do |locale, loc_data|
+    existing = existing_locs.find { |l| l.dig("attributes", "locale") == locale }
+    !existing ||
+      existing.dig("attributes", "name") != loc_data["name"] ||
+      existing.dig("attributes", "description") != loc_data["description"]
+  end
+end
+
+def fetch_legacy_iap_localizations(client, item_id)
+  locs_resp = (client.get("v2/inAppPurchases/#{item_id}/inAppPurchaseLocalizations", { "limit" => 200 }) rescue nil) ||
+              (client.get("v1/inAppPurchasesV2/#{item_id}/inAppPurchaseLocalizations", { "limit" => 200 }) rescue nil) ||
+              (client.get("v1/inAppPurchases/#{item_id}/inAppPurchaseLocalizations", { "limit" => 200 }) rescue nil)
+  locs_resp&.body&.[]("data") || []
+end
+
+def resolve_iap_localizations_target(client, item_id, desired_localizations)
+  versions_resp = client.get("v2/inAppPurchases/#{item_id}/versions", { "limit" => 200 }) rescue nil
+  unless versions_resp
+    return { version_id: nil, existing_locs: fetch_legacy_iap_localizations(client, item_id), use_v2: false }
+  end
+
+  versions = versions_resp.body["data"] || []
+  editable_states = %w[PREPARE_FOR_SUBMISSION DEVELOPER_ACTION_NEEDED REJECTED MISSING_METADATA]
+  draft_version = versions.find { |v| editable_states.include?(v.dig("attributes", "state")) }
+
+  if draft_version
+    version_id = draft_version["id"]
+    locs_resp = client.get("v1/inAppPurchaseVersions/#{version_id}/localizations", { "limit" => 200 })
+    return { version_id: version_id, existing_locs: locs_resp.body["data"] || [], use_v2: true }
+  end
+
+  latest_version = versions.max_by { |v| v.dig("attributes", "version").to_i }
+  if latest_version
+    latest_locs = (client.get("v1/inAppPurchaseVersions/#{latest_version['id']}/localizations", { "limit" => 200 }).body["data"] || []) rescue []
+    unless iap_localizations_need_update?(latest_locs, desired_localizations)
+      return { version_id: latest_version["id"], existing_locs: latest_locs, use_v2: true }
+    end
+  end
+
+  UI.message("Creating new draft In-App Purchase version...")
+  new_ver_resp = client.post("v1/inAppPurchaseVersions", {
+    data: {
+      type: "inAppPurchaseVersions",
+      relationships: {
+        inAppPurchase: { data: { type: "inAppPurchases", id: item_id } }
+      }
+    }
+  })
+  new_version_id = new_ver_resp.body.dig("data", "id")
+  locs_resp = client.get("v1/inAppPurchaseVersions/#{new_version_id}/localizations", { "limit" => 200 })
+  { version_id: new_version_id, existing_locs: locs_resp.body["data"] || [], use_v2: true }
+end
+
 def update_iap_names_impl(options)
   api_key = fetch_asc_api_key
   token = Spaceship::ConnectAPI::Token.create(**api_key)
@@ -155,10 +217,13 @@ def update_iap_names_impl(options)
   all_found_ids = (standard_iaps + all_subs).map { |i| i.dig("attributes", "productId") }.compact
   UI.message("Found in App Store Connect: #{all_found_ids.inspect}")
 
+  failures = []
+
   target_ids.each do |product_id|
     config_path = File.join(iaps_dir, "#{product_id}.json")
     unless File.exist?(config_path)
       UI.error("Configuration file not found for #{product_id} at #{config_path}")
+      failures << "#{product_id}: missing config"
       next
     end
 
@@ -197,32 +262,45 @@ def update_iap_names_impl(options)
         end
         UI.success("  Reference name updated")
       rescue => e
-        error_detail = e.respond_to?(:response) && e.response ? (e.response[:body] || e.response.body) : e.message
+        error_detail = asc_error_detail(e)
         UI.error("Failed to update reference name: #{error_detail}")
+        failures << "#{product_id} reference_name: #{error_detail}"
       end
     end
 
-    # 2. Fetch existing localizations
-    locs_resp = if is_subscription
-                  client.get("v1/subscriptions/#{item_id}/subscriptionLocalizations") rescue nil
-                else
-                  (client.get("v2/inAppPurchases/#{item_id}/inAppPurchaseLocalizations") rescue nil) ||
-                  (client.get("v1/inAppPurchasesV2/#{item_id}/inAppPurchaseLocalizations") rescue nil) ||
-                  (client.get("v1/inAppPurchases/#{item_id}/inAppPurchaseLocalizations") rescue nil)
-                end
-    existing_locs = locs_resp&.body&.[]("data") || []
+    desired_locs = config["localizations"] || {}
+
+    # 2. Fetch existing localizations (subscriptions use v1; standard IAPs use v1 versions + v2 localizations)
+    begin
+      if is_subscription
+        locs_resp = client.get("v1/subscriptions/#{item_id}/subscriptionLocalizations", { "limit" => 200 }) rescue nil
+        existing_locs = locs_resp&.body&.[]("data") || []
+        iap_version_id = nil
+        use_v2_iap_locs = false
+      else
+        iap_target = resolve_iap_localizations_target(client, item_id, desired_locs)
+        existing_locs = iap_target[:existing_locs]
+        iap_version_id = iap_target[:version_id]
+        use_v2_iap_locs = iap_target[:use_v2]
+      end
+    rescue => e
+      error_detail = asc_error_detail(e)
+      UI.error("Failed to prepare localizations for #{product_id}: #{error_detail}")
+      failures << "#{product_id}: #{error_detail}"
+      next
+    end
 
     # 3. Update or create localizations
-    (config["localizations"] || {}).each do |locale, loc_data|
+    desired_locs.each do |locale, loc_data|
       desired_name = loc_data["name"]
       desired_desc = loc_data["description"]
-      existing = existing_locs.find { |l| l["attributes"]["locale"] == locale }
+      existing = existing_locs.find { |l| l.dig("attributes", "locale") == locale }
 
       begin
         if existing
           loc_id = existing["id"]
-          curr_name = existing["attributes"]["name"]
-          curr_desc = existing["attributes"]["description"]
+          curr_name = existing.dig("attributes", "name")
+          curr_desc = existing.dig("attributes", "description")
 
           if curr_name != desired_name || curr_desc != desired_desc
             UI.message("Updating [#{locale}] name to '#{desired_name}'...")
@@ -235,7 +313,8 @@ def update_iap_names_impl(options)
                 }
               })
             else
-              client.patch("v1/inAppPurchaseLocalizations/#{loc_id}", {
+              patch_path = use_v2_iap_locs ? "v2/inAppPurchaseLocalizations/#{loc_id}" : "v1/inAppPurchaseLocalizations/#{loc_id}"
+              client.patch(patch_path, {
                 data: {
                   type: "inAppPurchaseLocalizations",
                   id: loc_id,
@@ -259,6 +338,16 @@ def update_iap_names_impl(options)
                 }
               }
             })
+          elsif use_v2_iap_locs
+            client.post("v2/inAppPurchaseLocalizations", {
+              data: {
+                type: "inAppPurchaseLocalizations",
+                attributes: { locale: locale, name: desired_name, description: desired_desc },
+                relationships: {
+                  inAppPurchaseVersion: { data: { type: "inAppPurchaseVersions", id: iap_version_id } }
+                }
+              }
+            })
           else
             client.post("v1/inAppPurchaseLocalizations", {
               data: {
@@ -273,10 +362,15 @@ def update_iap_names_impl(options)
           UI.success("  [#{locale}] created successfully")
         end
       rescue => e
-        error_detail = e.respond_to?(:response) && e.response ? (e.response[:body] || e.response.body) : e.message
+        error_detail = asc_error_detail(e)
         UI.error("Failed to process localization [#{locale}]: #{error_detail}")
+        failures << "#{product_id} [#{locale}]: #{error_detail}"
       end
     end
+  end
+
+  if failures.any?
+    UI.user_error!("Failed to process #{failures.size} IAP/subscription update(s):\n#{failures.join("\n")}")
   end
 
   UI.success("\nAll IAP and subscription names processed successfully!")
