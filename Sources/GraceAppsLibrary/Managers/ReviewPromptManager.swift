@@ -42,9 +42,9 @@ public struct ReviewPromptConfig: Sendable {
 
     public init(
         style: ReviewPromptStyle = .directNative,
-        minDaysBetweenPrompts: Int = 90,
-        minActiveDays: Int = 3,
-        minMilestoneEvents: Int = 5,
+        minDaysBetweenPrompts: Int = 30,
+        minActiveDays: Int = 2,
+        minMilestoneEvents: Int = 2,
         ignorePatchVersions: Bool = true
     ) {
         self.style = style
@@ -78,6 +78,8 @@ public final class ReviewPromptManager {
     /// Retained overlay window used to present the review pre-filter alert independently of any
     /// dismissing or presenting sheets/modals in the application view hierarchy.
     private var alertWindow: UIWindow?
+    private var hasInitializedApp = false
+    private var foregroundObserver: NSObjectProtocol?
     
     private struct SettingKeys {
         static let lastVersionPromptedForReviewKey = "GraceApps_Review_LastVersionPromptedForReview"
@@ -497,6 +499,8 @@ public final class ReviewPromptManager {
     #endif
 
     public static func appInit() {
+        shared.hasInitializedApp = true
+        shared.installForegroundObserverIfNeeded()
         shared.recordDailySession()
         let storedVersion = UserDefaults.standard.string(forKey: SettingKeys.appVersionForStorageKey) ?? ""
         let currentVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
@@ -517,6 +521,27 @@ public final class ReviewPromptManager {
         } else {
             GraceLogger.info("App initialized for version '\(currentVersion)'.", category: .app)
         }
+    }
+
+    /// Ensures `appInit()` has run at least once for apps that mount `.scopedUXFlow()` without calling `appInit()` explicitly.
+    internal static func ensureInitialized() {
+        guard !shared.hasInitializedApp else { return }
+        appInit()
+    }
+
+    private func installForegroundObserverIfNeeded() {
+        #if canImport(UIKit)
+        guard foregroundObserver == nil else { return }
+        foregroundObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.willEnterForegroundNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.recordDailySession()
+            }
+        }
+        #endif
     }
 
     /// Whether the current release version (or major.minor if ignorePatchVersions is true) has already been prompted for review.

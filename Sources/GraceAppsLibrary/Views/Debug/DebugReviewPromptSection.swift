@@ -12,7 +12,7 @@ public struct DebugReviewPromptSection: View {
         #if DEBUG
         Section(
             header: Text("App Reviews & Prompts"),
-            footer: Text("Direct StoreKit is recommended for production. Quota protection requires 90 days between prompts.")
+            footer: Text("Direct StoreKit is recommended for production. Quota protection requires \(ReviewPromptManager.shared.config.minDaysBetweenPrompts) days between prompts.")
         ) {
             // MARK: - Diagnostics
             HStack {
@@ -30,7 +30,7 @@ public struct DebugReviewPromptSection: View {
             }
 
             HStack {
-                Text("Cooldown Passed (90d)")
+                Text("Cooldown Passed (\(ReviewPromptManager.shared.config.minDaysBetweenPrompts)d)")
                 Spacer()
                 Text(ReviewPromptManager.shared.hasPassedCooldown() ? "Yes" : "No")
                     .foregroundColor(ReviewPromptManager.shared.hasPassedCooldown() ? .green : .orange)

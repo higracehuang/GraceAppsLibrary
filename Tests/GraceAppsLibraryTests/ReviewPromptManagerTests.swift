@@ -453,5 +453,82 @@ final class ReviewPromptManagerTests: XCTestCase {
         ReviewPromptManager.suppressForTesting(version: "9.9.9")
         XCTAssertEqual(manager.lastVersionPrompted, "9.9.9")
     }
+
+    @MainActor
+    func testDefaultReviewPromptConfigValues() {
+        let config = ReviewPromptConfig()
+        XCTAssertEqual(config.style, .directNative)
+        XCTAssertEqual(config.minDaysBetweenPrompts, 30)
+        XCTAssertEqual(config.minActiveDays, 2)
+        XCTAssertEqual(config.minMilestoneEvents, 2)
+        XCTAssertTrue(config.ignorePatchVersions)
+    }
+
+    @MainActor
+    func testUXFlowOrchestratorRecordsMilestoneEvenWhenPromptSuppressedByReleaseNotes() {
+        let manager = ReviewPromptManager.shared
+        let orchestrator = UXFlowOrchestrator.shared
+        orchestrator.resetForTesting()
+        orchestrator.policy = .standard
+        defer {
+            orchestrator.resetForTesting()
+            orchestrator.policy = .standard
+        }
+
+        manager.config = ReviewPromptConfig(minDaysBetweenPrompts: 0, minActiveDays: 999, minMilestoneEvents: 2)
+        ReleaseNotesManager.hasShownReleaseNotesThisSession = true
+
+        // Session with release notes shown: prompt must not fire, but milestone must still be recorded (without double-counting)
+        orchestrator.requestAction(.ratingPrompt(milestone: "m1_during_release_notes"))
+        XCTAssertEqual(manager.milestoneCount, 1)
+        XCTAssertFalse(manager.hasPromptedForCurrentVersion)
+
+        // Next session without release notes: second milestone reaches threshold (2) and triggers prompt
+        ReleaseNotesManager.hasShownReleaseNotesThisSession = false
+        let exp = expectation(description: "Second milestone triggers prompt")
+        orchestrator.requestAction(.ratingPrompt(milestone: "m2_next_session")) {
+            exp.fulfill()
+        }
+        wait(for: [exp], timeout: 2.0)
+
+        XCTAssertTrue(manager.hasPromptedForCurrentVersion)
+        XCTAssertEqual(manager.milestoneCount, 0, "Prompting resets milestoneCount to 0")
+    }
+
+    @MainActor
+    func testUXFlowOrchestratorRecordsMilestoneOnceWhenEligibleAndNotDoubleCounted() {
+        let manager = ReviewPromptManager.shared
+        let orchestrator = UXFlowOrchestrator.shared
+        orchestrator.resetForTesting()
+        orchestrator.policy = .standard
+        defer {
+            orchestrator.resetForTesting()
+            orchestrator.policy = .standard
+        }
+
+        manager.config = ReviewPromptConfig(minDaysBetweenPrompts: 0, minActiveDays: 999, minMilestoneEvents: 2)
+        let exp = expectation(description: "Single milestone action completes")
+        orchestrator.requestAction(.ratingPrompt(milestone: "single_milestone")) {
+            exp.fulfill()
+        }
+        wait(for: [exp], timeout: 2.0)
+
+        XCTAssertEqual(manager.milestoneCount, 1, "Milestone must be recorded once, not twice")
+        XCTAssertFalse(manager.hasPromptedForCurrentVersion)
+    }
+
+    @MainActor
+    func testRecordDailySessionIncrementsAcrossCalendarDays() {
+        let manager = ReviewPromptManager.shared
+        let today = Date()
+        let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: today)!
+
+        manager.recordDailySession(now: today)
+        manager.recordDailySession(now: today)
+        XCTAssertEqual(manager.activeDaysCount, 1)
+
+        manager.recordDailySession(now: tomorrow)
+        XCTAssertEqual(manager.activeDaysCount, 2)
+    }
 }
 

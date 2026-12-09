@@ -79,7 +79,14 @@ public final class UXFlowOrchestrator: ObservableObject {
         if !isBusy && actionQueue.isEmpty {
             executedTagsThisFlow.removeAll()
         }
-        
+
+        // Record pre-eligibility side effects (e.g. rating milestones) once per unique action ID
+        // so milestones achieved while prompts are suppressed (release notes, cooldown) are preserved.
+        var seenRequestIDs = Set<UXActionID>()
+        for action in actions where seenRequestIDs.insert(action.id).inserted {
+            action.onRequest?()
+        }
+
         var seenIDs = Set<UXActionID>()
         let eligible = actions
             .filter { evaluateEligibility(for: $0) }

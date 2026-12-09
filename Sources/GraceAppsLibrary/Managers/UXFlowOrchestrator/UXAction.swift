@@ -63,6 +63,7 @@ public struct UXAction: Identifiable {
     let viewBuilder: (() -> AnyView)?
     let executionBlock: (@MainActor (_ completion: @escaping (UXActionOutcome) -> Void) -> Void)?
     internal var precondition: (() -> Bool)? = nil
+    internal var onRequest: (@MainActor () -> Void)? = nil
     internal var onPresent: (@MainActor () -> Void)? = nil
     internal var onDismiss: (@MainActor () -> Void)? = nil
     
@@ -165,6 +166,22 @@ public struct UXAction: Identifiable {
         } else {
             completion(.completed)
         }
+    }
+}
+
+private final class MilestoneRecorder {
+    let name: String
+    private var hasRecorded = false
+
+    init(name: String) {
+        self.name = name
+    }
+
+    @MainActor
+    func recordOnce() {
+        guard !hasRecorded else { return }
+        hasRecorded = true
+        ReviewPromptManager.shared.recordMilestoneEvent(name)
     }
 }
 
@@ -285,15 +302,14 @@ extension UXAction {
         tags: Set<UXTag> = [.review],
         onPrompt: (@MainActor () -> Bool)? = nil
     ) -> UXAction {
-        UXAction(
+        let milestoneState = milestone.map { MilestoneRecorder(name: $0) }
+        var action = UXAction(
             id: id,
             priority: .review,
             kind: .customAsync,
             tags: tags
         ) { completion in
-            if let milestone = milestone {
-                ReviewPromptManager.shared.recordMilestoneEvent(milestone)
-            }
+            milestoneState?.recordOnce()
             if let onPrompt = onPrompt {
                 let approved = onPrompt()
                 completion(approved ? .completed : .skipped)
@@ -302,6 +318,12 @@ extension UXAction {
                 completion(prompted ? .completed : .skipped)
             }
         }
+        if let milestoneState {
+            action.onRequest = {
+                milestoneState.recordOnce()
+            }
+        }
+        return action
     }
 
     /// Convenience static property for standard rating prompt without parameters.

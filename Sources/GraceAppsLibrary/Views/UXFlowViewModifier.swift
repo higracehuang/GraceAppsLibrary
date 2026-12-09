@@ -67,6 +67,7 @@ public extension View {
         self
             .modifier(UXFlowViewModifier(orchestrator: orchestrator))
             .onAppear {
+                ReviewPromptManager.ensureInitialized()
                 if !orchestrator.isBusy {
                     orchestrator.resetFlowState()
                 }
