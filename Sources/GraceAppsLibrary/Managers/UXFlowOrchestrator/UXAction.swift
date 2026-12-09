@@ -310,6 +310,10 @@ extension UXAction {
             tags: tags
         ) { completion in
             milestoneState?.recordOnce()
+            if let milestone, !ReviewPromptManager.shared.isRegisteredMilestone(milestone) {
+                completion(.skipped)
+                return
+            }
             if let onPrompt = onPrompt {
                 let approved = onPrompt()
                 completion(approved ? .completed : .skipped)
@@ -324,6 +328,17 @@ extension UXAction {
             }
         }
         return action
+    }
+
+    /// Type-safe overload for `UXAction.ratingPrompt` using a `RawRepresentable` milestone enum.
+    @MainActor
+    public static func ratingPrompt<T: RawRepresentable>(
+        id: UXActionID = .ratingPrompt,
+        milestone: T,
+        tags: Set<UXTag> = [.review],
+        onPrompt: (@MainActor () -> Bool)? = nil
+    ) -> UXAction where T.RawValue == String {
+        ratingPrompt(id: id, milestone: milestone.rawValue, tags: tags, onPrompt: onPrompt)
     }
 
     /// Convenience static property for standard rating prompt without parameters.

@@ -102,12 +102,19 @@ public struct DebugReviewPromptSection: View {
                 ) {
                     ForEach(allTriggers, id: \.self) { trigger in
                         let hitCount = historyCounts[trigger] ?? 0
+                        let isUnregistered = !configuredTriggers.isEmpty &&
+                            !configuredTriggers.contains(trigger) &&
+                            trigger != "debug_simulation"
                         HStack {
                             Text(trigger)
                                 .font(.caption)
                                 .foregroundColor(.primary)
                             Spacer()
-                            if hitCount > 0 {
+                            if isUnregistered {
+                                Label("Unregistered ×\(hitCount)", systemImage: "exclamationmark.triangle.fill")
+                                    .font(.caption2)
+                                    .foregroundColor(.orange)
+                            } else if hitCount > 0 {
                                 Label("×\(hitCount)", systemImage: "checkmark.circle.fill")
                                     .font(.caption2)
                                     .foregroundColor(.green)

@@ -479,8 +479,69 @@ final class ReviewPromptManagerTests: XCTestCase {
         XCTAssertTrue(config.ignorePatchVersions)
         XCTAssertTrue(config.milestoneTriggers.isEmpty)
 
-        let customConfig = ReviewPromptConfig(milestoneTriggers: ["row_milestone", "target_completed"])
+        enum TestTrigger: String, CaseIterable {
+            case rowMilestone = "row_milestone"
+            case targetCompleted = "target_completed"
+        }
+
+        let customConfig = ReviewPromptConfig(
+            minDaysBetweenPrompts: 0,
+            minActiveDays: 1,
+            minMilestoneEvents: 1,
+            milestoneTriggers: TestTrigger.self
+        )
         XCTAssertEqual(customConfig.milestoneTriggers, ["row_milestone", "target_completed"])
+
+        let manager = ReviewPromptManager.shared
+        manager.config = ReviewPromptConfig()
+        XCTAssertTrue(manager.isRegisteredMilestone("anything_when_empty"))
+
+        manager.config = customConfig
+        XCTAssertTrue(manager.isRegisteredMilestone("row_milestone"))
+        XCTAssertTrue(manager.isRegisteredMilestone("debug_simulation"))
+        XCTAssertFalse(manager.isRegisteredMilestone("typo_milestone"))
+
+        // Unregistered milestone must be rejected when milestoneTriggers is configured
+        manager.recordMilestoneEvent("typo_milestone")
+        XCTAssertEqual(manager.milestoneCount, 0)
+        XCTAssertTrue(manager.milestoneHistory.isEmpty)
+
+        // Registered enum milestone must succeed
+        manager.recordMilestoneEvent(TestTrigger.rowMilestone)
+        XCTAssertEqual(manager.milestoneCount, 1)
+        XCTAssertEqual(manager.milestoneHistory.map(\.name), ["row_milestone"])
+    }
+
+    @MainActor
+    func testUXActionRatingPromptRejectsUnregisteredMilestoneEvenWhenActiveDaysMet() {
+        let manager = ReviewPromptManager.shared
+        let orchestrator = UXFlowOrchestrator.shared
+        orchestrator.resetForTesting()
+        orchestrator.policy = .standard
+        defer {
+            orchestrator.resetForTesting()
+            orchestrator.policy = .standard
+        }
+
+        manager.config = ReviewPromptConfig(
+            minDaysBetweenPrompts: 0,
+            minActiveDays: 1,
+            minMilestoneEvents: 2,
+            milestoneTriggers: ["allowed_trigger"]
+        )
+        manager.recordDailySession()
+        XCTAssertTrue(manager.hasMetValueThreshold(), "Active days threshold is met")
+
+        // Unregistered trigger must neither record a milestone nor trigger a review prompt
+        let exp = expectation(description: "Unregistered trigger settles as skipped")
+        orchestrator.requestAction(.ratingPrompt(milestone: "unregistered_trigger")) {
+            exp.fulfill()
+        }
+        wait(for: [exp], timeout: 2.0)
+
+        XCTAssertEqual(manager.milestoneCount, 0)
+        XCTAssertTrue(manager.milestoneHistory.isEmpty)
+        XCTAssertFalse(manager.hasPromptedForCurrentVersion)
     }
 
     @MainActor

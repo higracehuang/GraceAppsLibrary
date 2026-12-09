@@ -67,6 +67,24 @@ public struct ReviewPromptConfig: Sendable {
         self.ignorePatchVersions = ignorePatchVersions
         self.milestoneTriggers = milestoneTriggers
     }
+
+    public init<T: CaseIterable & RawRepresentable>(
+        style: ReviewPromptStyle = .directNative,
+        minDaysBetweenPrompts: Int = 30,
+        minActiveDays: Int = 2,
+        minMilestoneEvents: Int = 2,
+        ignorePatchVersions: Bool = true,
+        milestoneTriggers: T.Type
+    ) where T.RawValue == String {
+        self.init(
+            style: style,
+            minDaysBetweenPrompts: minDaysBetweenPrompts,
+            minActiveDays: minActiveDays,
+            minMilestoneEvents: minMilestoneEvents,
+            ignorePatchVersions: ignorePatchVersions,
+            milestoneTriggers: milestoneTriggers.allCases.map(\.rawValue)
+        )
+    }
 }
 
 @MainActor
@@ -94,6 +112,7 @@ public final class ReviewPromptManager {
     private var alertWindow: UIWindow?
     private var hasInitializedApp = false
     private var foregroundObserver: NSObjectProtocol?
+    private var resetGeneration = 0
     
     private struct SettingKeys {
         static let lastVersionPromptedForReviewKey = "GraceApps_Review_LastVersionPromptedForReview"
@@ -188,8 +207,27 @@ public final class ReviewPromptManager {
         }
     }
 
-    /// Records a milestone action event.
+    /// Returns whether `name` is valid against `config.milestoneTriggers` (always true when none are configured).
+    internal func isRegisteredMilestone(_ name: String) -> Bool {
+        config.milestoneTriggers.isEmpty ||
+            name == "debug_simulation" ||
+            config.milestoneTriggers.contains(name)
+    }
+
+    /// Records a milestone action event using a type-safe trigger enum.
+    public func recordMilestoneEvent<T: RawRepresentable>(_ trigger: T) where T.RawValue == String {
+        recordMilestoneEvent(trigger.rawValue)
+    }
+
+    /// Records a milestone action event. Rejected when `config.milestoneTriggers` is configured and `name` is unregistered.
     public func recordMilestoneEvent(_ name: String = "milestone") {
+        guard isRegisteredMilestone(name) else {
+            GraceLogger.error(
+                "Rejected unregistered milestone '\(name)'. Registered milestoneTriggers: \(config.milestoneTriggers)",
+                category: .review
+            )
+            return
+        }
         let now = Date()
         let count = UserDefaults.standard.integer(forKey: SettingKeys.milestoneCountKey) + 1
         UserDefaults.standard.set(count, forKey: SettingKeys.milestoneCountKey)
@@ -371,8 +409,10 @@ public final class ReviewPromptManager {
 
         GraceLogger.success("Direct review eligible (count=\(currentCount), threshold=\(threshold)). Scheduling in \(delay)s...", category: .review)
 
+        let generation = resetGeneration
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             guard let self else { return }
+            guard self.resetGeneration == generation else { return }
             guard !self.hasPromptYet() else { return }
             guard !ReleaseNotesManager.hasShownReleaseNotesThisSession else { return }
 
@@ -419,6 +459,10 @@ public final class ReviewPromptManager {
         _ eventName: String = "positive_value_moment",
         onNegativeFeedback: (() -> Void)? = nil
     ) -> Bool {
+        guard isRegisteredMilestone(eventName) else {
+            recordMilestoneEvent(eventName)
+            return false
+        }
         GraceLogger.info("Positive value moment recorded: '\(eventName)'", category: .review)
 
         let key = "GraceApps_Review_EventCount_\(eventName)"
@@ -490,6 +534,7 @@ public final class ReviewPromptManager {
     /// Resets all review prompt state, cooldowns, active days, and milestones.
     /// Dedicated for unit and UI testing environments.
     public func resetForTesting() {
+        resetGeneration &+= 1
         dismissAlertWindow()
         ReleaseNotesManager.hasShownReleaseNotesThisSession = false
         UserDefaults.standard.removeObject(forKey: SettingKeys.lastVersionPromptedForReviewKey)
@@ -733,8 +778,10 @@ Device: \(deviceModel) (\(osVersion))
             markPromptedForCurrentVersion()
             if retryCount < 5 {
                 GraceLogger.warning("Active UIWindowScene unavailable. Retrying in 0.3s (attempt \(retryCount + 1)/5)...", category: .review)
+                let generation = resetGeneration
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-                    self?.askForReview(retryCount: retryCount + 1, onPositive: onPositive, onNegative: onNegative)
+                    guard let self, self.resetGeneration == generation else { return }
+                    self.askForReview(retryCount: retryCount + 1, onPositive: onPositive, onNegative: onNegative)
                 }
             } else {
                 GraceLogger.warning("Could not find active UIWindowScene after 5 retries.", category: .review)
@@ -753,8 +800,10 @@ Device: \(deviceModel) (\(osVersion))
         if Self.isHierarchyTransitioning(in: windowScene) {
             if retryCount < 10 {
                 GraceLogger.info("View hierarchy transitioning (sheet/modal dismissing or presenting). Retrying in 0.25s (attempt \(retryCount + 1)/10)...", category: .review)
+                let generation = resetGeneration
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
-                    self?.askForReview(retryCount: retryCount + 1, onPositive: onPositive, onNegative: onNegative)
+                    guard let self, self.resetGeneration == generation else { return }
+                    self.askForReview(retryCount: retryCount + 1, onPositive: onPositive, onNegative: onNegative)
                 }
                 return
             }
@@ -874,8 +923,10 @@ Device: \(deviceModel) (\(osVersion))
 
         if Self.isHierarchyTransitioning(in: scene) && retryCount < 6 {
             GraceLogger.info("Modal transition in progress while requesting native review. Retrying in 0.3s (attempt \(retryCount + 1)/6)...", category: .review)
+            let generation = resetGeneration
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-                self?.showNativeReviewPrompt(retryCount: retryCount + 1)
+                guard let self, self.resetGeneration == generation else { return }
+                self.showNativeReviewPrompt(retryCount: retryCount + 1)
             }
             return
         }
