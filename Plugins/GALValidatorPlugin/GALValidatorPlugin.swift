@@ -136,6 +136,7 @@ private func validateLegacyAPIBypasses(in swiftFiles: [URL], targetName: String)
     let isWatchTarget = targetName.localizedCaseInsensitiveContains("watch") || swiftFiles.contains { url in
         (try? String(contentsOf: url, encoding: .utf8))?.contains("import WatchKit") == true
     }
+    let isTestTarget = targetName.hasSuffix("Tests") || targetName.hasSuffix("UITests")
 
     var hasPurchaseCoordinatorConfigure = false
     var firstRevenueCatFile: URL? = nil
@@ -145,6 +146,8 @@ private func validateLegacyAPIBypasses(in swiftFiles: [URL], targetName: String)
     var firstAdMobFile: URL? = nil
     var hasScopedUXFlow = false
     var firstUXFlowCallerFile: URL? = nil
+    var firstMilestoneTriggersConfigureFile: URL? = nil
+    var firstRatingPromptUsageFile: URL? = nil
 
     for fileURL in swiftFiles {
         guard let contents = try? String(contentsOf: fileURL, encoding: .utf8) else { continue }
@@ -234,6 +237,28 @@ private func validateLegacyAPIBypasses(in swiftFiles: [URL], targetName: String)
                 "\(fileURL.path):1: Omit releaseNotes/isPaidUser/tierName/paywallAction in AboutAppSectionView(...); it reads ReleaseNotesManager.shared configuration automatically."
             )
         }
+        if !isWatchTarget && !isTestTarget {
+            if stripped.contains("ReviewPromptConfig") && stripped.contains("milestoneTriggers:") {
+                if firstMilestoneTriggersConfigureFile == nil {
+                    firstMilestoneTriggersConfigureFile = fileURL
+                }
+                if stripped.range(of: #"milestoneTriggers\s*:\s*\[\s*\]"#, options: .regularExpression) != nil {
+                    Diagnostics.error(
+                        "\(fileURL.path):1: ReviewPromptConfig(milestoneTriggers:) must not be empty; pass a CaseIterable RawRepresentable enum (e.g. ReviewMilestone.self) or non-empty trigger list."
+                    )
+                }
+            }
+            if firstRatingPromptUsageFile == nil,
+               stripped.range(of: #"\.ratingPrompt\b|recordMilestoneEvent\s*\("#, options: .regularExpression) != nil {
+                firstRatingPromptUsageFile = fileURL
+            }
+            if stripped.range(of: #"\.ratingPrompt\s*\([^)]*milestone\s*:\s*""#, options: .regularExpression) != nil ||
+               stripped.range(of: #"recordMilestoneEvent\s*\(\s*""#, options: .regularExpression) != nil {
+                Diagnostics.error(
+                    "\(fileURL.path):1: Use a typed RawRepresentable enum (e.g. ReviewMilestone) instead of raw string literals in .ratingPrompt(milestone:) / recordMilestoneEvent(...)."
+                )
+            }
+        }
     }
 
     if let targetFile = firstRevenueCatFile, !hasPurchaseCoordinatorConfigure {
@@ -264,6 +289,19 @@ private func validateLegacyAPIBypasses(in swiftFiles: [URL], targetName: String)
         Diagnostics.error(
             "\(callerFile.path):1: UXFlowOrchestrator / UniversalPaywallPresenter is used, but .scopedUXFlow() is not mounted on a root view."
         )
+    }
+
+    if !isWatchTarget && !isTestTarget {
+        if let usageFile = firstRatingPromptUsageFile, firstMilestoneTriggersConfigureFile == nil {
+            Diagnostics.error(
+                "\(usageFile.path):1: .ratingPrompt / recordMilestoneEvent is used, but ReviewPromptManager.shared.configure(ReviewPromptConfig(..., milestoneTriggers:)) is not configured at launch."
+            )
+        }
+        if let configureFile = firstMilestoneTriggersConfigureFile, firstRatingPromptUsageFile == nil {
+            Diagnostics.error(
+                "\(configureFile.path):1: ReviewPromptConfig(milestoneTriggers:) is configured, but neither .ratingPrompt(...) nor recordMilestoneEvent(...) is used."
+            )
+        }
     }
 }
 
