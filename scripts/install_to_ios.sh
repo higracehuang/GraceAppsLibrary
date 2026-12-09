@@ -317,6 +317,7 @@ if [[ "$DO_BUILD" = true ]] || [[ -z "$APP_PATH" ]]; then
             -scheme "$TARGET_SCHEME" \
             -configuration "$BUILD_CONFIG" \
             -destination "generic/platform=iOS" \
+            -skipPackagePluginValidation \
             build
 
         # Locate the freshly built .app in DerivedData
