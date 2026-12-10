@@ -1,5 +1,33 @@
 import Foundation
 
+/// Shared date formatters for consistent CSV and PDF export output across Grace Apps.
+public enum GraceExportFormatters {
+    /// Gregorian `yyyy-MM-dd` formatter suitable for sortable CSV date columns and filenames.
+    public static let isoDate: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
+
+    /// Locale-aware medium date formatter (e.g. `Dec 10, 2026`) for human-readable PDFs.
+    public static let mediumDate: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .none
+        return formatter
+    }()
+
+    /// Locale-aware short time formatter (e.g. `3:45 PM`) for session timestamps.
+    public static let shortTime: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .none
+        formatter.timeStyle = .short
+        return formatter
+    }()
+}
+
 /// Supported file export formats in `GraceAppsLibrary`.
 public enum GraceExportFormat: String, CaseIterable, Identifiable, Sendable {
     case csv
@@ -67,25 +95,32 @@ public enum GraceExportError: LocalizedError, Equatable, Sendable {
 
 /// Builds filesystem-safe, human-readable filenames for exported CSV and PDF files.
 public enum GraceExportFileNaming {
-    private static let dateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd"
-        return formatter
-    }()
 
     /// Produces a filename in the form `<AppName> - <Title>[ - <Context>] - yyyy-MM-dd.<ext>`.
+    ///
+    /// When `appName` is omitted, resolves the name via `GraceAppBrandInfo` (when available) or `Bundle.main.appName`.
     public static func makeFilename(
-        appName: String = Bundle.main.appName,
+        appStoreId: String? = nil,
+        appName: String? = nil,
         title: String,
         context: String? = nil,
         format: GraceExportFormat,
         date: Date = Date()
     ) -> String {
-        let safeAppName = sanitizedComponent(appName, fallback: "App")
+        let resolvedAppName: String = {
+            if let explicit = appName?.trimmingCharacters(in: .whitespacesAndNewlines), !explicit.isEmpty {
+                return explicit
+            }
+            #if canImport(UIKit) && !os(watchOS)
+            return GraceAppBrandInfo.resolve(appStoreId: appStoreId).appName
+            #else
+            return Bundle.main.appName
+            #endif
+        }()
+
+        let safeAppName = sanitizedComponent(resolvedAppName, fallback: "App")
         let safeTitle = sanitizedComponent(title, fallback: "Export")
-        let dateText = dateFormatter.string(from: date)
+        let dateText = GraceExportFormatters.isoDate.string(from: date)
 
         var base = "\(safeAppName) - \(safeTitle)"
         if let context, !context.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {

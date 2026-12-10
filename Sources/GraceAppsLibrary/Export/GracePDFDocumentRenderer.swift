@@ -79,11 +79,6 @@ public final class GracePDFDocumentContext {
 
     private static let headerBrandFont = UIFont.boldSystemFont(ofSize: 10)
     private static let footerFont = UIFont.systemFont(ofSize: 10)
-    private static let footerDateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        return formatter
-    }()
 
     public init(rendererContext: UIGraphicsPDFRendererContext, config: GracePDFConfiguration) {
         self.rendererContext = rendererContext
@@ -309,7 +304,7 @@ public final class GracePDFDocumentContext {
     }
 
     private func drawFooter() {
-        let dateText = Self.footerDateFormatter.string(from: config.exportDate)
+        let dateText = GraceExportFormatters.mediumDate.string(from: config.exportDate)
         let format = NSLocalizedString(Constants.StringKeys.exportPDFFooterFormat, bundle: .module, comment: "")
         let footerText = String(format: format, pageNumber, config.appName, dateText)
         let attributes: [NSAttributedString.Key: Any] = [
@@ -348,6 +343,51 @@ public enum GracePDFDocumentRenderer {
         } catch {
             GraceLogger.error("Failed to write PDF file '\(safeFileName)': \(error.localizedDescription)")
             throw GraceExportError.fileWriteFailed(error.localizedDescription)
+        }
+    }
+
+    /// Renders a standard titled tabular PDF report with an optional summary subtitle and empty-state fallback.
+    public static func renderTableReport(
+        fileName: String,
+        title: String,
+        subtitle: String? = nil,
+        columns: [GracePDFTableColumn],
+        rows: [[String]],
+        emptyMessage: String? = nil,
+        directory: URL? = nil,
+        configuration: GracePDFConfiguration = .resolved()
+    ) throws -> URL {
+        try render(fileName: fileName, directory: directory, configuration: configuration) { pdf in
+            let trimmedSubtitle = subtitle?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let hasSubtitle = !(trimmedSubtitle ?? "").isEmpty
+
+            pdf.drawText(
+                title,
+                font: .boldSystemFont(ofSize: 20),
+                spacing: hasSubtitle ? 6 : 18
+            )
+
+            if let trimmedSubtitle, !trimmedSubtitle.isEmpty {
+                pdf.drawText(
+                    trimmedSubtitle,
+                    font: .systemFont(ofSize: 12),
+                    color: .darkGray,
+                    spacing: 18
+                )
+            }
+
+            if rows.isEmpty {
+                if let emptyMessage, !emptyMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    pdf.drawText(
+                        emptyMessage,
+                        font: .italicSystemFont(ofSize: 12),
+                        color: .darkGray,
+                        spacing: 12
+                    )
+                }
+            } else {
+                pdf.drawTable(columns: columns, rows: rows)
+            }
         }
     }
 

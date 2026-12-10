@@ -136,5 +136,42 @@ final class GraceExportTests: XCTestCase {
         let document = try XCTUnwrap(PDFDocument(url: url))
         XCTAssertGreaterThan(document.pageCount, 1, "60 wrapped rows should paginate across multiple PDF pages")
     }
+
+    func testPDFRenderTableReportHandlesPopulatedAndEmptyStates() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("GALTableReportTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let emptyURL = try GracePDFDocumentRenderer.renderTableReport(
+            fileName: "Empty Report.pdf",
+            title: "Daily Summary",
+            subtitle: "0 days",
+            columns: [GracePDFTableColumn(title: "Date", weight: 1)],
+            rows: [],
+            emptyMessage: "No sessions yet.",
+            directory: tempDir,
+            configuration: GracePDFConfiguration(appName: "ReadingClock")
+        )
+        let emptyDoc = try XCTUnwrap(PDFDocument(url: emptyURL))
+        XCTAssertEqual(emptyDoc.pageCount, 1)
+        XCTAssertTrue(emptyDoc.page(at: 0)?.string?.contains("No sessions yet.") == true)
+
+        let populatedURL = try GracePDFDocumentRenderer.renderTableReport(
+            fileName: "Populated Report.pdf",
+            title: "Daily Summary",
+            subtitle: "1 day • 20m",
+            columns: [
+                GracePDFTableColumn(title: "Date", weight: 1),
+                GracePDFTableColumn(title: "Total", weight: 1, alignment: .right)
+            ],
+            rows: [["Dec 10, 2026", "20m"]],
+            directory: tempDir,
+            configuration: GracePDFConfiguration(appName: "ReadingClock")
+        )
+        let populatedDoc = try XCTUnwrap(PDFDocument(url: populatedURL))
+        XCTAssertEqual(populatedDoc.pageCount, 1)
+        XCTAssertTrue(populatedDoc.page(at: 0)?.string?.contains("Dec 10, 2026") == true)
+    }
     #endif
 }

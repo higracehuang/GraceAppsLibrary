@@ -36,4 +36,40 @@ public struct GraceProExportView<Trigger: RawRepresentable>: View where Trigger.
         )
     }
 }
+
+/// RevenueCat-aware Settings `NavigationLink` row that displays a `"PRO"` badge whenever the user is not Pro.
+public struct GraceProExportSettingsLink<Destination: View>: View {
+    @ObservedObject private var purchaseCoordinator = UniversalPurchaseCoordinator.shared
+
+    private let title: String?
+    private let systemImage: String
+    private let iconBackgroundColor: Color?
+    private let proBadgeColor: Color
+    private let destination: () -> Destination
+
+    public init(
+        title: String? = nil,
+        systemImage: String = "square.and.arrow.up",
+        iconBackgroundColor: Color? = nil,
+        proBadgeColor: Color = .orange,
+        @ViewBuilder destination: @escaping () -> Destination
+    ) {
+        self.title = title
+        self.systemImage = systemImage
+        self.iconBackgroundColor = iconBackgroundColor
+        self.proBadgeColor = proBadgeColor
+        self.destination = destination
+    }
+
+    public var body: some View {
+        GraceExportSettingsLink(
+            title: title,
+            systemImage: systemImage,
+            iconBackgroundColor: iconBackgroundColor,
+            showsProBadge: !purchaseCoordinator.isPro,
+            proBadgeColor: proBadgeColor,
+            destination: destination
+        )
+    }
+}
 #endif

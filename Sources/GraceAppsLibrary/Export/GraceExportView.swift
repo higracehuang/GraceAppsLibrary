@@ -291,4 +291,106 @@ public struct GraceExportCard: View {
         }
     }
 }
+
+/// Reusable Settings `NavigationLink` row for navigating to an app's Export Data screen.
+public struct GraceExportSettingsLink<Destination: View>: View {
+    private let title: String
+    private let systemImage: String
+    private let iconBackgroundColor: Color?
+    private let showsProBadge: Bool
+    private let proBadgeColor: Color
+    private let destination: () -> Destination
+
+    public init(
+        title: String? = nil,
+        systemImage: String = "square.and.arrow.up",
+        iconBackgroundColor: Color? = nil,
+        showsProBadge: Bool = false,
+        proBadgeColor: Color = .orange,
+        @ViewBuilder destination: @escaping () -> Destination
+    ) {
+        self.title = title
+            ?? NSLocalizedString(Constants.StringKeys.exportNavigationTitle, bundle: .module, comment: "")
+        self.systemImage = systemImage
+        self.iconBackgroundColor = iconBackgroundColor
+        self.showsProBadge = showsProBadge
+        self.proBadgeColor = proBadgeColor
+        self.destination = destination
+    }
+
+    public var body: some View {
+        NavigationLink(destination: destination) {
+            HStack(spacing: 12) {
+                if let iconBackgroundColor {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(iconBackgroundColor)
+                            .frame(width: 30, height: 30)
+
+                        Image(systemName: systemImage)
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundColor(.white)
+                    }
+                    Text(title)
+                } else {
+                    Label(title, systemImage: systemImage)
+                }
+
+                if showsProBadge {
+                    Spacer()
+                    HStack(spacing: 3) {
+                        Image(systemName: "crown.fill")
+                            .font(.system(size: 8.5, weight: .bold))
+                        Text(NSLocalizedString("subscription.pro_badge", bundle: .module, comment: ""))
+                            .font(.system(size: 9, weight: .heavy, design: .rounded))
+                    }
+                    .foregroundColor(proBadgeColor)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(proBadgeColor.opacity(0.14)))
+                }
+            }
+        }
+    }
+}
+
+public extension View {
+    /// Presents an export screen inside a modal `NavigationStack` with a localized `"Done"` button.
+    func graceExportSheet<Destination: View>(
+        isPresented: Binding<Bool>,
+        @ViewBuilder content: @escaping () -> Destination
+    ) -> some View {
+        sheet(isPresented: isPresented) {
+            NavigationStack {
+                content()
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button(NSLocalizedString(Constants.StringKeys.shareDone, bundle: .module, comment: "")) {
+                                isPresented.wrappedValue = false
+                            }
+                        }
+                    }
+            }
+        }
+    }
+
+    /// Presents an item-driven export screen inside a modal `NavigationStack` with a localized `"Done"` button.
+    func graceExportSheet<Item: Identifiable, Destination: View>(
+        item: Binding<Item?>,
+        @ViewBuilder content: @escaping (Item) -> Destination
+    ) -> some View {
+        sheet(item: item) { activeItem in
+            NavigationStack {
+                content(activeItem)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button(NSLocalizedString(Constants.StringKeys.shareDone, bundle: .module, comment: "")) {
+                                item.wrappedValue = nil
+                            }
+                        }
+                    }
+            }
+        }
+    }
+}
 #endif
