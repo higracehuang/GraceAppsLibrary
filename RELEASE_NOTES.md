@@ -3,6 +3,11 @@
 Release notes for GraceAppsLibrary, newest first. One section per release,
 each change listed with the feature name first.
 
+## 1.43.0 — Dec 10, 2026
+
+- Release Notes: Support live localized SwiftUI `heroView` builders on `ReleaseNote` alongside image-based `heroImageName` previews in `ReleaseNotesView`.
+- Validator & Scripts: `GALValidatorPlugin` enforces hero view cleanup on pruned release notes, and `prune_release_notes.py` prunes old `heroView` references while preserving Xcode `.xcstrings` formatting.
+
 ## 1.42.3 — Dec 9, 2026
 
 - Review Prompt: Default thresholds relaxed (30 days between prompts, 2 active days, 2 milestone events), returning to the foreground now counts as an active day, and milestones are recorded even when the prompt itself is suppressed.
