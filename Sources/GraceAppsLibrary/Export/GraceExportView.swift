@@ -354,6 +354,40 @@ public struct GraceExportSettingsLink<Destination: View>: View {
     }
 }
 
+/// Wraps modal sheet content in a `NavigationStack` with a localized top-right `"Done"` button.
+/// Useful inside enum-driven `.sheet(item:)` switches where `.graceExportSheet` cannot wrap the outer modifier.
+public struct GraceNavigationSheetContainer<Content: View>: View {
+    @Environment(\.dismiss) private var dismiss
+
+    private let onDismiss: (() -> Void)?
+    private let content: Content
+
+    public init(
+        onDismiss: (() -> Void)? = nil,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.onDismiss = onDismiss
+        self.content = content()
+    }
+
+    public var body: some View {
+        NavigationStack {
+            content
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(NSLocalizedString(Constants.StringKeys.shareDone, bundle: .module, comment: "")) {
+                            if let onDismiss {
+                                onDismiss()
+                            } else {
+                                dismiss()
+                            }
+                        }
+                    }
+                }
+        }
+    }
+}
+
 public extension View {
     /// Presents an export screen inside a modal `NavigationStack` with a localized `"Done"` button.
     func graceExportSheet<Destination: View>(
@@ -361,15 +395,8 @@ public extension View {
         @ViewBuilder content: @escaping () -> Destination
     ) -> some View {
         sheet(isPresented: isPresented) {
-            NavigationStack {
+            GraceNavigationSheetContainer(onDismiss: { isPresented.wrappedValue = false }) {
                 content()
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button(NSLocalizedString(Constants.StringKeys.shareDone, bundle: .module, comment: "")) {
-                                isPresented.wrappedValue = false
-                            }
-                        }
-                    }
             }
         }
     }
@@ -380,15 +407,8 @@ public extension View {
         @ViewBuilder content: @escaping (Item) -> Destination
     ) -> some View {
         sheet(item: item) { activeItem in
-            NavigationStack {
+            GraceNavigationSheetContainer(onDismiss: { item.wrappedValue = nil }) {
                 content(activeItem)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button(NSLocalizedString(Constants.StringKeys.shareDone, bundle: .module, comment: "")) {
-                                item.wrappedValue = nil
-                            }
-                        }
-                    }
             }
         }
     }
