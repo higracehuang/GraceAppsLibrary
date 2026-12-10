@@ -413,6 +413,48 @@ final class ReleaseNotesTests: XCTestCase {
         )
         XCTAssertNotNil(paidUserView.body)
     }
+
+    @MainActor
+    func testReleaseNoteCustomHeroViewRenderingAndURL() {
+        let heroURL = URL(string: "https://example.com/feature")!
+        let noteWithView = ReleaseNote(
+            version: "2.2.0",
+            items: [
+                ReleaseNoteItem(text: "Live SwiftUI preview", isPaidFeature: true)
+            ],
+            heroImageURL: heroURL
+        ) {
+            Text("Mock Localized Hero")
+                .padding()
+        }
+
+        XCTAssertNil(noteWithView.heroImageName)
+        XCTAssertNotNil(noteWithView.heroView)
+        XCTAssertEqual(noteWithView.effectiveHeroImageURL, heroURL)
+
+        let notesNoteWithView = ReleaseNote(
+            version: "2.3.0",
+            notes: ["Another live preview"]
+        ) {
+            Color.pink.frame(height: 80)
+        }
+        XCTAssertNotNil(notesNoteWithView.heroView)
+
+        let view = ReleaseNotesView(
+            releaseNotes: [noteWithView, notesNoteWithView],
+            isPaidUser: false,
+            tierName: "Pro Tier",
+            paywallAction: {},
+            onDismiss: {}
+        )
+        let hostingController = UIHostingController(rootView: view)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = hostingController
+        window.makeKeyAndVisible()
+        hostingController.view.setNeedsLayout()
+        hostingController.view.layoutIfNeeded()
+        XCTAssertNotNil(hostingController.rootView)
+    }
     
     @MainActor
     func testDebugReleaseNotesSectionBodyRendering() {

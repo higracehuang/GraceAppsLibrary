@@ -15,8 +15,9 @@ Usage:
 import argparse
 import json
 import re
+import shutil
 from pathlib import Path
-from typing import List, Tuple
+from typing import List, Set, Tuple
 
 
 CANDIDATE_FILENAMES = {
@@ -111,29 +112,137 @@ def extract_swift_string_literals(snippet: str) -> List[str]:
     return results
 
 
-def prune_file(swift_path: Path, keep: int, dry_run: bool) -> Tuple[int, List[str]]:
+def prune_file(swift_path: Path, keep: int, dry_run: bool) -> Tuple[int, List[str], List[str], List[str]]:
     text = swift_path.read_text(encoding="utf-8")
     blocks = find_release_note_blocks(text)
     if len(blocks) <= keep:
-        return 0, []
+        return 0, [], [], []
 
     kept_end = blocks[keep - 1][1]
     last_end = blocks[-1][1]
 
+    kept_text = text[:kept_end] + text[last_end:]
     removed_snippets = [text[s:e] for s, e in blocks[keep:]]
     extracted_strings: List[str] = []
+    hero_view_candidates: Set[str] = set()
+    hero_asset_candidates: Set[str] = set()
+
     for snip in removed_snippets:
+        for hero_name in re.findall(r"\b(ReleaseNote[A-Za-z0-9_]*HeroView)\b", snip):
+            if not re.search(rf"\b{re.escape(hero_name)}\b", kept_text):
+                hero_view_candidates.add(hero_name)
+        for asset_name in re.findall(r'heroImageName\s*:\s*"(ReleaseNoteHero[^"]*)"', snip):
+            if f'"{asset_name}"' not in kept_text:
+                hero_asset_candidates.add(asset_name)
         for s in extract_swift_string_literals(snip):
             # Ignore short version strings like "1.9.0"
             if re.fullmatch(r"\d+\.\d+(?:\.\d+)?", s):
                 continue
             extracted_strings.append(s)
 
-    new_text = text[:kept_end] + text[last_end:]
     if not dry_run:
-        swift_path.write_text(new_text, encoding="utf-8")
+        swift_path.write_text(kept_text, encoding="utf-8")
 
-    return len(blocks) - keep, extracted_strings
+    return len(blocks) - keep, extracted_strings, sorted(hero_view_candidates), sorted(hero_asset_candidates)
+
+
+def _find_matching_brace_end(text: str, open_brace_idx: int) -> int:
+    depth = 0
+    in_string = False
+    escaped = False
+    i = open_brace_idx
+    while i < len(text):
+        ch = text[i]
+        if in_string:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+        else:
+            if ch == '"':
+                in_string = True
+            elif ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    return i + 1
+        i += 1
+    return -1
+
+
+def clean_orphaned_hero_views(root: Path, candidates: List[str], release_notes_files: List[Path], dry_run: bool) -> List[str]:
+    removed: List[str] = []
+    if not candidates:
+        return removed
+
+    excluded_set = {p.resolve() for p in release_notes_files}
+    swift_files = [
+        p for p in sorted(root.rglob("*.swift"))
+        if not any(part in {".git", ".build", "DerivedData", "SourcePackages"} for part in p.parts)
+    ]
+
+    for hero_name in candidates:
+        # Only remove if no ReleaseNotes file still references it.
+        still_referenced = any(
+            re.search(rf"\b{re.escape(hero_name)}\b", p.read_text(encoding="utf-8", errors="ignore"))
+            for p in excluded_set
+            if p.exists()
+        )
+        if still_referenced:
+            continue
+
+        decl_re = re.compile(rf"(?:@\w+(?:\([^)]*\))?\s+)*(?:private|fileprivate|internal|public)?\s*struct\s+{re.escape(hero_name)}\s*:\s*View\b[^{{]*\{{")
+        for path in swift_files:
+            if "ReleaseNote" not in path.name:
+                continue
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            m = decl_re.search(text)
+            if not m:
+                continue
+            brace_idx = text.find("{", m.start(), m.end())
+            if brace_idx == -1:
+                continue
+            end_idx = _find_matching_brace_end(text, brace_idx)
+            if end_idx == -1:
+                continue
+            start_idx = m.start()
+            while start_idx > 0 and text[start_idx - 1] in " \t":
+                start_idx -= 1
+            while end_idx < len(text) and text[end_idx] == "\n":
+                end_idx += 1
+            if not dry_run:
+                path.write_text(text[:start_idx] + text[end_idx:], encoding="utf-8")
+            removed.append(hero_name)
+            break
+
+    return removed
+
+
+def clean_orphaned_hero_assets(root: Path, candidates: List[str], dry_run: bool) -> List[str]:
+    removed: List[str] = []
+    if not candidates:
+        return removed
+
+    swift_texts = "\n".join(
+        p.read_text(encoding="utf-8", errors="ignore")
+        for p in root.rglob("*.swift")
+        if not any(part in {".git", ".build", "DerivedData", "SourcePackages"} for part in p.parts)
+    )
+
+    for asset_name in candidates:
+        if f'"{asset_name}"' in swift_texts:
+            continue
+        for asset_dir in sorted(root.rglob(f"{asset_name}.imageset")):
+            if any(part in {".git", ".build", "DerivedData", "SourcePackages"} for part in asset_dir.parts):
+                continue
+            if not dry_run:
+                shutil.rmtree(asset_dir)
+            removed.append(asset_name)
+
+    return removed
 
 
 def string_referenced_in_repo(key: str, root: Path, excluded: List[Path]) -> bool:
@@ -197,16 +306,24 @@ def main() -> int:
         return 0
 
     all_candidates: List[str] = []
+    all_hero_views: List[str] = []
+    all_hero_assets: List[str] = []
     total_pruned_blocks = 0
     for f in files:
-        pruned_count, candidates = prune_file(f, keep=args.keep, dry_run=args.dry_run)
+        pruned_count, candidates, hero_views, hero_assets = prune_file(f, keep=args.keep, dry_run=args.dry_run)
         total_pruned_blocks += pruned_count
         all_candidates.extend(candidates)
+        all_hero_views.extend(hero_views)
+        all_hero_assets.extend(hero_assets)
         print(f"{'[DRY RUN] ' if args.dry_run else ''}{f.relative_to(root)}: pruned {pruned_count} old ReleaseNote entries")
 
+    removed_heroes = clean_orphaned_hero_views(root, all_hero_views, files, dry_run=args.dry_run)
+    removed_assets = clean_orphaned_hero_assets(root, all_hero_assets, dry_run=args.dry_run)
     removed_pruned, removed_stale = clean_xcstrings(root, all_candidates, files, dry_run=args.dry_run)
     prefix = "[DRY RUN] " if args.dry_run else ""
     print(f"{prefix}Localizable.xcstrings cleanup: removed {removed_pruned} pruned release-note keys, {removed_stale} stale keys.")
+    if removed_heroes or removed_assets:
+        print(f"{prefix}Hero cleanup: removed hero views {removed_heroes}, hero assets {removed_assets}.")
     return 0
 
 

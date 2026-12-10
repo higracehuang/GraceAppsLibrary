@@ -71,7 +71,21 @@ struct ReleaseNoteCard: View {
     
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let imageName = note.heroImageName {
+            if let heroViewBuilder = note.heroView {
+                let heroContent = heroViewBuilder()
+                if let url = note.effectiveHeroImageURL {
+                    Link(destination: url) {
+                        heroContent
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                    .padding(.bottom, 16)
+                } else {
+                    heroContent
+                        .frame(maxWidth: .infinity)
+                        .padding(.bottom, 16)
+                }
+            } else if let imageName = note.heroImageName {
                 let image: Image = {
                     if UIImage(named: imageName, in: .module, with: nil) != nil {
                         return Image(imageName, bundle: .module)

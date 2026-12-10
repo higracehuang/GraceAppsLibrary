@@ -25,6 +25,7 @@ public struct ReleaseNote: Identifiable, Hashable {
     public let items: [ReleaseNoteItem]
     public let heroImageName: String?
     public let heroImageURL: URL?
+    public let heroView: (() -> AnyView)?
     
     public let ctaTitle: LocalizedStringKey?
     public let ctaURL: URL?
@@ -72,17 +73,71 @@ public struct ReleaseNote: Identifiable, Hashable {
         ctaURL: URL? = nil,
         ctaSystemImage: String? = nil,
         ctaRequiresUnpaidUser: Bool? = nil,
-        ctaAction: (() -> Void)? = nil
+        ctaAction: (() -> Void)? = nil,
+        heroView: (() -> AnyView)? = nil
     ) {
         self.version = version
         self.items = items
         self.heroImageName = heroImageName
         self.heroImageURL = heroImageURL
+        self.heroView = heroView
         self.ctaTitle = ctaTitle
         self.ctaURL = ctaURL
         self.ctaSystemImage = ctaSystemImage
         self.ctaRequiresUnpaidUser = ctaRequiresUnpaidUser
         self.ctaAction = ctaAction
+    }
+
+    /// Convenience initializer accepting a SwiftUI `@ViewBuilder` hero view instead of a static image asset.
+    public init<Hero: View>(
+        version: String,
+        items: [ReleaseNoteItem],
+        heroImageURL: URL? = nil,
+        ctaTitle: LocalizedStringKey? = nil,
+        ctaURL: URL? = nil,
+        ctaSystemImage: String? = nil,
+        ctaRequiresUnpaidUser: Bool? = nil,
+        ctaAction: (() -> Void)? = nil,
+        @ViewBuilder heroView: @escaping () -> Hero
+    ) {
+        self.init(
+            version: version,
+            items: items,
+            heroImageName: nil,
+            heroImageURL: heroImageURL,
+            ctaTitle: ctaTitle,
+            ctaURL: ctaURL,
+            ctaSystemImage: ctaSystemImage,
+            ctaRequiresUnpaidUser: ctaRequiresUnpaidUser,
+            ctaAction: ctaAction,
+            heroView: { AnyView(heroView()) }
+        )
+    }
+
+    /// Convenience initializer accepting localized note strings and a SwiftUI `@ViewBuilder` hero view.
+    public init<Hero: View>(
+        version: String,
+        notes: [LocalizedStringKey],
+        heroImageURL: URL? = nil,
+        ctaTitle: LocalizedStringKey? = nil,
+        ctaURL: URL? = nil,
+        ctaSystemImage: String? = nil,
+        ctaRequiresUnpaidUser: Bool? = nil,
+        ctaAction: (() -> Void)? = nil,
+        @ViewBuilder heroView: @escaping () -> Hero
+    ) {
+        self.init(
+            version: version,
+            items: notes.map { ReleaseNoteItem(text: $0) },
+            heroImageName: nil,
+            heroImageURL: heroImageURL,
+            ctaTitle: ctaTitle,
+            ctaURL: ctaURL,
+            ctaSystemImage: ctaSystemImage,
+            ctaRequiresUnpaidUser: ctaRequiresUnpaidUser,
+            ctaAction: ctaAction,
+            heroView: { AnyView(heroView()) }
+        )
     }
     
     /// Backward-compatible initializer for existing code using items & ctaAction.

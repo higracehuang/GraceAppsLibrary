@@ -38,7 +38,7 @@ private func validateSwiftSources(
     allInputFiles: [URL],
     targetName: String
 ) {
-    validateReleaseNotes(in: swiftFiles)
+    validateReleaseNotes(in: swiftFiles, projectRoot: projectRoot, targetName: targetName)
     validateLegacyAPIBypasses(in: swiftFiles, targetName: targetName)
     validateCloudKitEntitlements(in: swiftFiles, allInputFiles: allInputFiles, projectRoot: projectRoot)
     validateAdMobPlist(in: swiftFiles, allInputFiles: allInputFiles, projectRoot: projectRoot)
@@ -63,9 +63,11 @@ private func validateSwiftSources(
 
 // MARK: - 1. Release Notes
 
-private func validateReleaseNotes(in swiftFiles: [URL]) {
+private func validateReleaseNotes(in swiftFiles: [URL], projectRoot: URL?, targetName: String) {
     let maxCount = 5
     var releaseNotesFiles: [URL] = []
+    var releaseNotesFileContents: [String] = []
+    var declaredHeroViews: [(name: String, fileURL: URL)] = []
     var hasConfigureCall = false
 
     for fileURL in swiftFiles {
@@ -77,10 +79,21 @@ private func validateReleaseNotes(in swiftFiles: [URL]) {
             hasConfigureCall = true
         }
 
+        guard fileURL.lastPathComponent.localizedCaseInsensitiveContains("ReleaseNote") else { continue }
+
+        let heroStructNames = captureMatches(
+            pattern: #"\bstruct\s+(ReleaseNote[A-Za-z0-9_]*HeroView)\s*:\s*View\b"#,
+            in: stripped
+        )
+        for heroName in heroStructNames {
+            declaredHeroViews.append((name: heroName, fileURL: fileURL))
+        }
+
         guard fileURL.lastPathComponent.localizedCaseInsensitiveContains("ReleaseNotes") else { continue }
         let count = countOccurrences(of: "ReleaseNote(", in: stripped)
         if count > 0 {
             releaseNotesFiles.append(fileURL)
+            releaseNotesFileContents.append(stripped)
         }
         if count > maxCount {
             Diagnostics.error(
@@ -103,6 +116,67 @@ private func validateReleaseNotes(in swiftFiles: [URL]) {
         Diagnostics.error(
             "\(firstReleaseNotesFile.path):1: ReleaseNotes are defined, but neither ReleaseNotesManager.shared.configure(...) nor configureWithPaywall(...) is called at launch."
         )
+    }
+
+    if !isTestTarget(in: swiftFiles, targetName: targetName) {
+        let activeReleaseNotesText = releaseNotesFileContents.joined(separator: "\n")
+        for hero in declaredHeroViews {
+            let pattern = #"\b"# + NSRegularExpression.escapedPattern(for: hero.name) + #"\b"#
+            if activeReleaseNotesText.range(of: pattern, options: .regularExpression) == nil {
+                Diagnostics.error(
+                    "\(hero.fileURL.path):1: Orphaned release note hero view '\(hero.name)' is not referenced by any active ReleaseNote entry. Remove it or run GraceAppsLibrary/scripts/prune_release_notes.py."
+                )
+            }
+        }
+    }
+
+    if let projectRoot = projectRoot,
+       !isTestTarget(in: swiftFiles, targetName: targetName),
+       !isWatchOrExtensionTarget(in: swiftFiles, targetName: targetName) {
+        validateOrphanedReleaseNoteHeroImages(in: projectRoot, swiftFiles: swiftFiles)
+    }
+}
+
+private func validateOrphanedReleaseNoteHeroImages(in projectRoot: URL, swiftFiles: [URL]) {
+    let fm = FileManager.default
+    let excludedDirs: Set<String> = [".git", ".build", "DerivedData", "Marketing", "fastlane", "Scripts", "scripts"]
+    guard let enumerator = fm.enumerator(
+        at: projectRoot,
+        includingPropertiesForKeys: [.isDirectoryKey],
+        options: [.skipsHiddenFiles]
+    ) else {
+        return
+    }
+
+    var heroImagesets: [(name: String, url: URL)] = []
+    for case let url as URL in enumerator {
+        let name = url.lastPathComponent
+        if excludedDirs.contains(name) || name.hasSuffix("Tests") || name.hasSuffix("UITests") {
+            enumerator.skipDescendants()
+            continue
+        }
+        let isDir = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+        guard isDir else { continue }
+        if name.hasPrefix("ReleaseNoteHero") && name.hasSuffix(".imageset") && url.path.contains(".xcassets/") {
+            let assetName = String(name.dropLast(".imageset".count))
+            heroImagesets.append((name: assetName, url: url))
+            enumerator.skipDescendants()
+        }
+    }
+
+    guard !heroImagesets.isEmpty else { return }
+
+    let allSwiftContent = swiftFiles.compactMap { url -> String? in
+        guard let raw = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+        return stripComments(from: raw)
+    }.joined(separator: "\n")
+
+    for asset in heroImagesets {
+        if !allSwiftContent.contains("\"\(asset.name)\"") {
+            Diagnostics.error(
+                "\(asset.url.path):1: Orphaned release note hero asset '\(asset.name)' is not referenced in Swift code. Delete \(asset.url.lastPathComponent) to keep Assets.xcassets clean."
+            )
+        }
     }
 }
 
