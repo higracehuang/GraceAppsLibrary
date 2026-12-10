@@ -3,6 +3,14 @@
 Release notes for GraceAppsLibrary, newest first. One section per release,
 each change listed with the feature name first.
 
+## 1.42.3 — Dec 9, 2026
+
+- Review Prompt: Default thresholds relaxed (30 days between prompts, 2 active days, 2 milestone events), returning to the foreground now counts as an active day, and milestones are recorded even when the prompt itself is suppressed.
+- Review Prompt: New milestoneTriggers in ReviewPromptConfig, enforced at runtime so unregistered milestones are rejected, with type-safe enum overloads for the config, recordMilestoneEvent, and UXAction.ratingPrompt.
+- Validator: Build-time checks now require milestoneTriggers to be configured and non-empty when .ratingPrompt or recordMilestoneEvent is used (and used when configured), and require typed enum milestones instead of raw string literals.
+- Debug: DebugReviewPromptSection live-refreshes and shows configured triggers, thresholds, and recorded milestone history, with milestoneHistory kept DEBUG-only.
+- Install Script: Prefers workspaces over projects, auto-detects the iOS app scheme, falls back to any app bundle in DerivedData, and skips package plugin validation during installation builds.
+
 ## 1.42.2 — Dec 4, 2026
 
 - Sharing: New 3-layer result and image-card sharing toolkit (GraceShareRenderer, GraceSharePreviewSheet, GraceShareCardContainer with Bento/pill primitives and card header/footer, plus an iPad-safe share/pasteboard presenter), localized in 8 languages.
@@ -83,9 +91,5 @@ Marked all 4 requestDirectReviewIfEligible overloads internal in ReviewPromptMan
 - Review Prompt: New ratingPrompt action, and a helper to open the App Store review page.
 - Testing: Mock view controllers for the review prompt and interstitial ads.
 - Docs: README covers the orchestrator and the pacing engines.
-## 1.38.1 — Nov 10, 2026
 
-- Review Prompt: Fixed the rating prompt being cancelled when a sheet dismisses, and added a simple no-argument way to show the native prompt.
-- CI: Runner image updated to macos-15.
-
-<!-- gal-notes-sha: 523b5018f62afdee06e7d865af5d71851eb7a670 -->
+<!-- gal-notes-sha: 0694953f6da880b74bd320d8f4cb9c43c46c9e94 -->
