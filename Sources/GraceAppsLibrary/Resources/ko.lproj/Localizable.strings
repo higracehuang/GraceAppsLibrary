@@ -170,3 +170,13 @@
 "share.action.copied" = "복사됨!";
 "share.footer.logged_with_format" = "%@에서 기록됨";
 "share.footer.app_store" = "App Store";
+
+/* Data Export (GraceExportView & GracePDFDocumentRenderer) */
+"export.navigation_title" = "데이터 내보내기";
+"export.format.csv" = "CSV";
+"export.format.pdf" = "PDF";
+"export.generating" = "내보내기 준비 중...";
+"export.error.title" = "내보내기 실패";
+"export.error.message" = "내보내기 파일을 생성할 수 없습니다. 다시 시도해 주세요.";
+"export.error.ok" = "확인";
+"export.pdf.footer_format" = "%d페이지 • %@에서 내보냄 (%@)";

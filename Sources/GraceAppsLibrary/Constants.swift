@@ -60,5 +60,14 @@ public enum Constants {
         public static let shareActionCopied = "share.action.copied"
         public static let shareFooterLoggedWithFormat = "share.footer.logged_with_format"
         public static let shareFooterAppStore = "share.footer.app_store"
+
+        public static let exportNavigationTitle = "export.navigation_title"
+        public static let exportFormatCSV = "export.format.csv"
+        public static let exportFormatPDF = "export.format.pdf"
+        public static let exportGenerating = "export.generating"
+        public static let exportErrorTitle = "export.error.title"
+        public static let exportErrorMessage = "export.error.message"
+        public static let exportErrorOK = "export.error.ok"
+        public static let exportPDFFooterFormat = "export.pdf.footer_format"
     }
 }

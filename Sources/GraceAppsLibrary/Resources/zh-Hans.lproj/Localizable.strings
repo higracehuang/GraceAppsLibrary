@@ -170,3 +170,13 @@
 "share.action.copied" = "已复制";
 "share.footer.logged_with_format" = "由 %@ 记录";
 "share.footer.app_store" = "App Store";
+
+/* Data Export (GraceExportView & GracePDFDocumentRenderer) */
+"export.navigation_title" = "导出数据";
+"export.format.csv" = "CSV";
+"export.format.pdf" = "PDF";
+"export.generating" = "正在准备导出…";
+"export.error.title" = "导出失败";
+"export.error.message" = "无法生成导出文件，请重试。";
+"export.error.ok" = "好";
+"export.pdf.footer_format" = "第 %d 页 • 由 %@ 导出于 %@";

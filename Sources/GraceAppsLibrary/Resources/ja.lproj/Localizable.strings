@@ -170,3 +170,13 @@
 "share.action.copied" = "コピーしました";
 "share.footer.logged_with_format" = "%@ で記録";
 "share.footer.app_store" = "App Store";
+
+/* Data Export (GraceExportView & GracePDFDocumentRenderer) */
+"export.navigation_title" = "データを書き出す";
+"export.format.csv" = "CSV";
+"export.format.pdf" = "PDF";
+"export.generating" = "書き出しを準備中…";
+"export.error.title" = "書き出しに失敗しました";
+"export.error.message" = "書き出しファイルを作成できませんでした。もう一度お試しください。";
+"export.error.ok" = "OK";
+"export.pdf.footer_format" = "%d ページ • %@ で書き出し（%@）";

@@ -170,3 +170,13 @@
 "share.action.copied" = "已複製";
 "share.footer.logged_with_format" = "以 %@ 記錄";
 "share.footer.app_store" = "App Store";
+
+/* Data Export (GraceExportView & GracePDFDocumentRenderer) */
+"export.navigation_title" = "匯出資料";
+"export.format.csv" = "CSV";
+"export.format.pdf" = "PDF";
+"export.generating" = "正在準備匯出…";
+"export.error.title" = "匯出失敗";
+"export.error.message" = "無法產生匯出檔案，請再試一次。";
+"export.error.ok" = "好";
+"export.pdf.footer_format" = "第 %d 頁 • 由 %@ 匯出於 %@";

@@ -171,3 +171,13 @@
 "share.action.copied" = "Copied!";
 "share.footer.logged_with_format" = "Logged with %@";
 "share.footer.app_store" = "App Store";
+
+/* Data Export (GraceExportView & GracePDFDocumentRenderer) */
+"export.navigation_title" = "Export Data";
+"export.format.csv" = "CSV";
+"export.format.pdf" = "PDF";
+"export.generating" = "Preparing export...";
+"export.error.title" = "Export Failed";
+"export.error.message" = "Unable to generate the export file. Please try again.";
+"export.error.ok" = "OK";
+"export.pdf.footer_format" = "Page %d • Exported with %@ on %@";
