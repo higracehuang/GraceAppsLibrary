@@ -285,7 +285,10 @@ def clean_xcstrings(root: Path, candidate_keys: List[str], excluded_swift: List[
                 removed_stale += 1
 
         if to_delete and not dry_run:
-            xc_path.write_text(json.dumps(data, indent=2, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
+            xc_path.write_text(
+                json.dumps(data, indent=2, ensure_ascii=False, separators=(",", " : "), sort_keys=False) + "\n",
+                encoding="utf-8",
+            )
 
     return removed_pruned, removed_stale
 
