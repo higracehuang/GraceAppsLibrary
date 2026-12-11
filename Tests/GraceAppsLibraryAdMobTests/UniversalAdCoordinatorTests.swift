@@ -78,6 +78,7 @@ final class UniversalAdCoordinatorTests: XCTestCase {
         UXFlowOrchestrator.shared.resetForTesting()
         #if DEBUG
         UniversalAdCoordinator.isMockPresentationEnabled = false
+        UniversalAdCoordinator.isMockUnavailableEnabled = false
         #endif
     }
     
@@ -93,6 +94,7 @@ final class UniversalAdCoordinatorTests: XCTestCase {
         UXFlowOrchestrator.shared.resetForTesting()
         #if DEBUG
         UniversalAdCoordinator.isMockPresentationEnabled = false
+        UniversalAdCoordinator.isMockUnavailableEnabled = false
         #endif
         AdPacingEngine.shared.resetForTesting()
         try await super.tearDown()
@@ -890,5 +892,93 @@ final class UniversalAdCoordinatorTests: XCTestCase {
 
         XCTAssertTrue(unlocked)
         XCTAssertNil(coordinator.unavailableRewardedTrigger)
+    }
+
+    func testWatchRewardedAdLoaderFailureMarksUnavailableWithoutFreePass() async {
+        let coordinator = UniversalAdCoordinator.shared
+        coordinator.pacing.isProUser = { false }
+        coordinator.configureRewarded(
+            adUnits: [TestRewardedTrigger.exportUnlock: "unit-export"],
+            defaultPassDuration: 24 * 3600
+        )
+
+        coordinator.rewardedAdLoader = { _ in
+            throw NSError(domain: "com.google.admob", code: 1, userInfo: [NSLocalizedDescriptionKey: "No fill"])
+        }
+
+        var unlocked = false
+        await coordinator.watchRewardedAd(for: TestRewardedTrigger.exportUnlock, timeoutSeconds: 1.0) {
+            unlocked = true
+        }
+
+        XCTAssertFalse(unlocked)
+        XCTAssertFalse(coordinator.isRewardedAdLoading)
+        XCTAssertEqual(coordinator.unavailableRewardedTrigger, TestRewardedTrigger.exportUnlock.rawValue)
+        XCTAssertFalse(coordinator.timedPassStore.hasActivePass(for: TestRewardedTrigger.exportUnlock))
+        let metrics = coordinator.timedPassStore.demandMetrics(for: TestRewardedTrigger.exportUnlock)
+        XCTAssertEqual(metrics.taps, 1)
+        XCTAssertEqual(metrics.unlocked, 0)
+        XCTAssertEqual(metrics.unavailable, 1)
+    }
+
+    func testWatchRewardedAdPresentFailureMarksUnavailableWithoutFreePass() async {
+        let coordinator = UniversalAdCoordinator.shared
+        coordinator.pacing.isProUser = { false }
+        coordinator.topViewControllerResolver = { MockPresentingViewController() }
+        UXFlowOrchestrator.shared.interPresentationDelay = 0.01
+
+        coordinator.configureRewarded(
+            adUnits: [TestRewardedTrigger.dashboardPass: "unit-stats"],
+            defaultPassDuration: 24 * 3600
+        )
+
+        var loadCalls = 0
+        let ad = MockUniversalPresentableRewardedAd()
+        ad.shouldGrantRewardOnPresent = false
+        ad.autoDismissOnPresent = false
+        coordinator.rewardedAdLoader = { _ in
+            loadCalls += 1
+            return ad
+        }
+
+        var unlocked = false
+        await coordinator.watchRewardedAd(for: TestRewardedTrigger.dashboardPass, timeoutSeconds: 1.0) {
+            unlocked = true
+        }
+
+        XCTAssertTrue(ad.presentCalled)
+        coordinator.ad(ad, didFailToPresentFullScreenContentWithError: NSError(domain: "com.google.admob", code: 2))
+        try? await Task.sleep(nanoseconds: 120_000_000)
+
+        XCTAssertFalse(unlocked)
+        XCTAssertEqual(coordinator.unavailableRewardedTrigger, TestRewardedTrigger.dashboardPass.rawValue)
+        XCTAssertFalse(coordinator.timedPassStore.hasActivePass(for: TestRewardedTrigger.dashboardPass))
+        let metrics = coordinator.timedPassStore.demandMetrics(for: TestRewardedTrigger.dashboardPass)
+        XCTAssertEqual(metrics.taps, 1)
+        XCTAssertEqual(metrics.unlocked, 0)
+        XCTAssertEqual(metrics.unavailable, 1)
+        XCTAssertGreaterThanOrEqual(loadCalls, 2)
+    }
+
+    func testWatchRewardedAdMockUnavailableFlagSetsUnavailableWithoutFreePass() async {
+        let coordinator = UniversalAdCoordinator.shared
+        coordinator.pacing.isProUser = { false }
+        UniversalAdCoordinator.isMockUnavailableEnabled = true
+        coordinator.configureRewarded(
+            adUnits: [TestRewardedTrigger.notesPass: "unit-notes"],
+            defaultPassDuration: 24 * 3600
+        )
+
+        var unlocked = false
+        await coordinator.watchRewardedAd(for: TestRewardedTrigger.notesPass, timeoutSeconds: 1.0) {
+            unlocked = true
+        }
+
+        XCTAssertFalse(unlocked)
+        XCTAssertEqual(coordinator.unavailableRewardedTrigger, TestRewardedTrigger.notesPass.rawValue)
+        XCTAssertFalse(coordinator.timedPassStore.hasActivePass(for: TestRewardedTrigger.notesPass))
+        let metrics = coordinator.timedPassStore.demandMetrics(for: TestRewardedTrigger.notesPass)
+        XCTAssertEqual(metrics.taps, 1)
+        XCTAssertEqual(metrics.unavailable, 1)
     }
 }

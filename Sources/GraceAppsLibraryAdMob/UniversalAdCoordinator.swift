@@ -44,6 +44,9 @@ public final class UniversalAdCoordinator: NSObject, FullScreenContentDelegate, 
     #if DEBUG
     /// Allows enabling mock presentation programmatically in unit tests.
     public static var isMockPresentationEnabled: Bool = false
+
+    /// Allows simulating missing ad inventory (`-MockAdUnavailable`) in unit and UI tests.
+    public static var isMockUnavailableEnabled: Bool = false
     #endif
 
     // MARK: - Published State
@@ -775,6 +778,12 @@ extension UniversalAdCoordinator {
     /// Preloads a rewarded ad for the given string key if eligible and not already cached or in-flight.
     public func loadRewardedAd(forKey key: String) async {
         cleanExpiredAds()
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-MockAdUnavailable")
+            || UniversalAdCoordinator.isMockUnavailableEnabled {
+            return
+        }
+        #endif
         guard canShowAds else { return }
         guard cachedRewardedAds[key] == nil, !activeRewardedLoadingTriggers.contains(key) else { return }
         guard let unitID = rewardedAdUnitMap[key], !unitID.isEmpty else {
@@ -1001,6 +1010,13 @@ extension UniversalAdCoordinator {
         pacing.setFlowPaywallSuppressed(false)
 
         #if DEBUG
+        let isMockUnavailable = ProcessInfo.processInfo.arguments.contains("-MockAdUnavailable")
+            || UniversalAdCoordinator.isMockUnavailableEnabled
+        if isMockUnavailable {
+            timedPassStore.recordDemandUnavailable(for: key)
+            unavailableRewardedTrigger = key
+            return
+        }
         let isMockMode = ProcessInfo.processInfo.arguments.contains("-MockAdPresentation")
             || UniversalAdCoordinator.isMockPresentationEnabled
         #else
