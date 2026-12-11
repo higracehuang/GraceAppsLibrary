@@ -87,14 +87,15 @@ public final class MockRewardedAdViewController: UIViewController {
     private func finish(earnedReward: Bool, animated: Bool) {
         guard !hasCompleted else { return }
         hasCompleted = true
+        let completion = self.onComplete
         if presentingViewController != nil {
-            dismiss(animated: animated) { [weak self] in
-                Task { @MainActor [weak self] in
-                    self?.onComplete(earnedReward)
+            dismiss(animated: animated) {
+                MainActor.assumeIsolated {
+                    completion(earnedReward)
                 }
             }
         } else {
-            onComplete(earnedReward)
+            completion(earnedReward)
         }
     }
 
