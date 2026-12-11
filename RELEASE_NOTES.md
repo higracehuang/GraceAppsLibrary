@@ -3,6 +3,12 @@
 Release notes for GraceAppsLibrary, newest first. One section per release,
 each change listed with the feature name first.
 
+## 1.44.0 — Dec 11, 2026
+
+- Export: Added shared CSV and PDF export helpers (`GraceCSVExporter`, `GracePDFDocumentRenderer`, `GraceExportFormatters`), table report rendering, `GraceExportView`, `GraceNavigationSheetContainer`, export sheet modifier, and settings link.
+- Ads: Added rewarded timed-pass orchestration, `GraceRewardedUnlockPrompt` UI, `-MockAdUnavailable` debug flag, and `MockRewardedAdViewController` completion fix.
+- Testing & Validator: Added centralized test speed helpers, `GraceUITestCase`, and `GALValidatorPlugin` test checks.
+
 ## 1.43.0 — Dec 10, 2026
 
 - Release Notes: Support live localized SwiftUI `heroView` builders on `ReleaseNote` alongside image-based `heroImageName` previews in `ReleaseNotesView`.
