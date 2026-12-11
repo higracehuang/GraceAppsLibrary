@@ -7,6 +7,7 @@ each change listed with the feature name first.
 
 - Release Notes: Support live localized SwiftUI `heroView` builders on `ReleaseNote` alongside image-based `heroImageName` previews in `ReleaseNotesView`.
 - Validator & Scripts: `GALValidatorPlugin` enforces hero view cleanup on pruned release notes, and `prune_release_notes.py` prunes old `heroView` references while preserving Xcode `.xcstrings` formatting.
+- Fastlane: IAP and subscription localizations are now managed through editable versions, with a draft version created when needed, and update failures are collected and reported after all products are processed.
 
 ## 1.42.3 — Dec 9, 2026
 
@@ -89,12 +90,4 @@ Marked all 4 requestDirectReviewIfEligible overloads internal in ReviewPromptMan
 
 - UX Flow: Action IDs are strongly typed now (UXActionID).
 - Screenshots: Better detection of when a screenshot is ready to capture.
-## 1.39.0 — Nov 13, 2026
-
-- UX Flow: New UXFlowOrchestrator runs paywalls, review prompts, and ads in one queue, with tags, a standard policy, and scoped flows.
-- Ad Pacing: New AdPacingEngine and PaywallPacingEngine control how often ads and paywalls appear.
-- Review Prompt: New ratingPrompt action, and a helper to open the App Store review page.
-- Testing: Mock view controllers for the review prompt and interstitial ads.
-- Docs: README covers the orchestrator and the pacing engines.
-
-<!-- gal-notes-sha: 0694953f6da880b74bd320d8f4cb9c43c46c9e94 -->
+<!-- gal-notes-sha: 17504156fd9ee56b56971f5b428b5a3021e6aee3 -->
