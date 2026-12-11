@@ -122,7 +122,7 @@ public final class UniversalAdCoordinator: NSObject, FullScreenContentDelegate, 
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor in
-                await self?.refreshAllRegisteredTriggers()
+                self?.cleanExpiredAds()
             }
         }
     }
@@ -158,7 +158,7 @@ public final class UniversalAdCoordinator: NSObject, FullScreenContentDelegate, 
         GraceLogger.ads("Configured UniversalAdCoordinator with \(adUnits.count) ad units.", level: .info)
     }
 
-    /// Initializes Google Mobile Ads SDK asynchronously and refreshes any registered triggers once ready.
+    /// Initializes Google Mobile Ads SDK asynchronously.
     public func initialize(completion: ((InitializationStatus) -> Void)? = nil) {
         MobileAds.shared.start { [weak self] status in
             GraceLogger.ads("Google Mobile Ads initialized successfully.", level: .info)
@@ -166,7 +166,6 @@ public final class UniversalAdCoordinator: NSObject, FullScreenContentDelegate, 
             Task { @MainActor in
                 guard let self = self else { return }
                 self.isSDKInitialized = true
-                await self.refreshAllRegisteredTriggers()
             }
         }
     }
@@ -317,20 +316,18 @@ public final class UniversalAdCoordinator: NSObject, FullScreenContentDelegate, 
         }
     }
 
-    /// Preloads all declared triggers of an enum conforming to `CaseIterable & RawRepresentable`.
+    /// Registers all declared triggers of an enum conforming to `CaseIterable & RawRepresentable` for JIT preloading.
+    /// Does not fire eager network requests at launch; call `preloadJIT(for:)` when entering an ad-eligible flow.
     public func preloadAll<T: CaseIterable & RawRepresentable>(triggers: T.Type) where T.RawValue == String {
         for trigger in triggers.allCases {
             if !trigger.rawValue.isEmpty {
                 registeredTriggers.insert(trigger.rawValue)
             }
-            Task {
-                await preloadJIT(for: trigger.rawValue)
-            }
         }
+        GraceLogger.ads("Registered \(triggers.allCases.count) triggers for JIT preloading.", level: .info)
     }
 
-    /// Evicts any expired ads (older than 50-minute TTL) and preloads all registered triggers that are missing or expired.
-    /// Automatically invoked after SDK initialization and whenever the app becomes active in the foreground.
+    /// Evicts any expired ads (older than 50-minute TTL) and preloads all registered interstitial triggers that are missing or expired.
     public func refreshAllRegisteredTriggers() async {
         cleanExpiredAds()
         let triggersToRefresh: Set<String>
@@ -344,14 +341,6 @@ public final class UniversalAdCoordinator: NSObject, FullScreenContentDelegate, 
 
         for trigger in triggersToRefresh {
             await preloadJIT(for: trigger)
-        }
-
-        guard !pacing.isProUser() else { return }
-        let rewardedTriggers = !registeredRewardedTriggers.isEmpty
-            ? registeredRewardedTriggers
-            : Set(rewardedAdUnitMap.keys)
-        for key in rewardedTriggers where !key.isEmpty && !timedPassStore.hasActivePass(for: key) {
-            await loadRewardedAd(forKey: key)
         }
     }
 
@@ -579,7 +568,6 @@ public final class UniversalAdCoordinator: NSObject, FullScreenContentDelegate, 
         Task { @MainActor in
             if let rewardedAd = self.activeRewardedAd, ad === rewardedAd {
                 GraceLogger.ads("AdMob rewarded ad dismissed cleanly (earned=\(self.activeRewardedDidEarnReward)).", level: .info)
-                let trigger = self.activeRewardedPresentingTrigger ?? "default"
                 let earned = self.activeRewardedDidEarnReward
                 let callback = self.activeRewardedCompletion
                 self.isShowingAd = false
@@ -589,22 +577,15 @@ public final class UniversalAdCoordinator: NSObject, FullScreenContentDelegate, 
                 self.activeRewardedOnReward = nil
                 self.activeRewardedCompletion = nil
                 callback?(true, earned)
-
-                // Replenish next rewarded ad for future demand
-                await self.loadRewardedAd(forKey: trigger)
                 return
             }
 
             GraceLogger.ads("AdMob interstitial dismissed cleanly.", level: .info)
             self.isShowingAd = false
             let callback = self.activeDismissalCallback
-            let trigger = self.activePresentingTrigger ?? "default"
             self.activeDismissalCallback = nil
             self.activePresentingTrigger = nil
             callback?(true)
-
-            // Preload next fresh ad for future presentation
-            await self.preloadJIT(for: trigger)
         }
     }
 }
@@ -759,15 +740,10 @@ extension UniversalAdCoordinator {
         isRewardedAdReady(forKey: trigger.rawValue)
     }
 
-    /// Preloads all registered rewarded triggers for non-Pro users when they lack an active pass and cached ad.
+    /// No-op retained for backwards compatibility.
+    /// Rewarded ads now load on-demand via `watchRewardedAd` or `loadRewardedAd(for:)` to avoid wasted ad requests.
     public func preloadAllRewardedIfNeeded() {
-        guard !pacing.isProUser() else { return }
-        let keys = !registeredRewardedTriggers.isEmpty ? registeredRewardedTriggers : Set(rewardedAdUnitMap.keys)
-        for key in keys where !key.isEmpty && !timedPassStore.hasActivePass(for: key) && !isRewardedAdReady(forKey: key) {
-            Task { @MainActor [weak self] in
-                await self?.loadRewardedAd(forKey: key)
-            }
-        }
+        GraceLogger.ads("preloadAllRewardedIfNeeded skipped: rewarded ads load on-demand to preserve show rate.", level: .info)
     }
 
     /// Preloads a rewarded ad for the given enum trigger if the user is not Pro.

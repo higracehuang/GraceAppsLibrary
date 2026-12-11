@@ -90,6 +90,25 @@ public final class AdPacingEngine: ObservableObject {
             GraceLogger.ads("Preload skipped for '\(trigger)': Session cap reached (\(sessionAdCount)/\(config.maxPerSession)).", level: .info)
             return false
         }
+
+        let now = Date()
+        let preloadLeadTime: TimeInterval = 15.0
+
+        if let last = lastPresentationTime {
+            let remaining = config.safetyDebounce - now.timeIntervalSince(last)
+            if remaining > preloadLeadTime {
+                GraceLogger.ads("Preload skipped for '\(trigger)': Safety debounce active (\(Int(remaining))s remaining).", level: .info)
+                return false
+            }
+        }
+
+        if let lastForTrigger = triggerLastShown[trigger] {
+            let remaining = config.triggerCooldown - now.timeIntervalSince(lastForTrigger)
+            if remaining > preloadLeadTime {
+                GraceLogger.ads("Preload skipped for '\(trigger)': Cooldown active (\(Int(remaining))s remaining).", level: .info)
+                return false
+            }
+        }
         
         GraceLogger.ads("Preload approved for '\(trigger)'. Ready for network request.", level: .success)
         return true

@@ -53,6 +53,25 @@ final class AdPacingEngineTests: XCTestCase {
         let canPreload = engine.canPreloadAd(for: "after_quiz", isCacheValid: false)
         XCTAssertTrue(canPreload, "Preload should be approved when user is free, cache empty, and flow clear.")
     }
+
+    func testPreloadSkippedDuringSafetyDebounceAndTriggerCooldown() {
+        let engine = AdPacingEngine.shared
+        engine.config.isFirstRunExempt = false
+        engine.config.safetyDebounce = 45.0
+        engine.config.triggerCooldown = 120.0
+
+        XCTAssertTrue(engine.canPresentAd(for: "trigger_a"))
+        engine.recordAdPresented(for: "trigger_a")
+
+        XCTAssertFalse(
+            engine.canPreloadAd(for: "trigger_b", isCacheValid: false),
+            "Preload must be skipped when safetyDebounce has >15s remaining."
+        )
+        XCTAssertFalse(
+            engine.canPreloadAd(for: "trigger_a", isCacheValid: false),
+            "Preload must be skipped when triggerCooldown has >15s remaining."
+        )
+    }
     
     // MARK: - Presentation Gatekeeper Tests
     

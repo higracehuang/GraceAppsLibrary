@@ -682,19 +682,23 @@ final class UniversalAdCoordinatorTests: XCTestCase {
         XCTAssertTrue(coordinator.isAdReady(for: "default"))
     }
 
-    func testForegroundNotificationRefreshesExpiredAds() async {
+    func testForegroundNotificationEvictsExpiredAdsWithoutPreloading() async {
         let coordinator = UniversalAdCoordinator.shared
         coordinator.pacing.isProUser = { false }
         coordinator.register(adUnitID: "ca-app-pub-fg", for: "fast_completed")
+        coordinator.cachedAds["fast_completed"] = MockUniversalPresentableAd()
+        coordinator.adLoadDates["fast_completed"] = Date().addingTimeInterval(-(coordinator.pacing.config.cacheTTL + 60))
 
-        let exp = expectation(description: "Foreground notification triggers preload")
+        var loadCalled = false
         coordinator.adLoader = { _ in
-            exp.fulfill()
+            loadCalled = true
             return MockUniversalPresentableAd()
         }
 
         NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
-        await fulfillment(of: [exp], timeout: 2.0)
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertFalse(loadCalled, "Foreground notification must not eagerly fire ad requests.")
+        XCTAssertNil(coordinator.cachedAds["fast_completed"], "Foreground notification should still evict expired ads.")
     }
 
     private enum TestRewardedTrigger: String, CaseIterable {
@@ -808,8 +812,8 @@ final class UniversalAdCoordinatorTests: XCTestCase {
         XCTAssertEqual(metrics.taps, 1)
         XCTAssertEqual(metrics.unlocked, 1)
         XCTAssertEqual(metrics.unavailable, 0)
-        // Dismissal should trigger background replenishment
-        XCTAssertGreaterThanOrEqual(loadCount, 2)
+        // Dismissal must not wastefully replenish a rewarded ad when the user just earned a pass
+        XCTAssertEqual(loadCount, 1)
     }
 
     func testWatchRewardedAdEarlyDismissDoesNotGrantPass() async {

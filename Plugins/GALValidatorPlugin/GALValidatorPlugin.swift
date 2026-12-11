@@ -208,6 +208,13 @@ private func validateLegacyAPIBypasses(in swiftFiles: [URL], targetName: String)
         ("setPrecondition(actionId: \"interstitial_ad\"", "Remove manual \"interstitial_ad\" precondition; UniversalPurchaseCoordinator.shared.configure(...) wires it automatically.")
     ]
 
+    let eagerAdPreloadRules: [(needle: String, message: String)] = [
+        ("preloadAll(", "Remove preloadAll(...); call preloadJIT(for:) when entering an ad-eligible flow to avoid wasted AdMob requests."),
+        ("preloadAllRewardedIfNeeded(", "Remove preloadAllRewardedIfNeeded(); rewarded ads load on-demand via watchRewardedAd(for:) to preserve AdMob show rate."),
+        ("refreshAllRegisteredTriggers(", "Remove refreshAllRegisteredTriggers(); preload ads just-in-time via preloadJIT(for:) when entering a flow."),
+        (".loadAd()", "Remove legacy loadAd(); call preloadJIT(for:) when entering an ad-eligible flow.")
+    ]
+
     let isWatchTarget = targetName.localizedCaseInsensitiveContains("watch") || swiftFiles.contains { url in
         (try? String(contentsOf: url, encoding: .utf8))?.contains("import WatchKit") == true
     }
@@ -235,6 +242,11 @@ private func validateLegacyAPIBypasses(in swiftFiles: [URL], targetName: String)
             for rule in rules where trimmed.contains(rule.needle) {
                 Diagnostics.error("\(fileURL.path):\(index + 1): \(rule.message)")
             }
+            if !isWatchTarget && !isTestTarget {
+                for rule in eagerAdPreloadRules where trimmed.contains(rule.needle) {
+                    Diagnostics.error("\(fileURL.path):\(index + 1): \(rule.message)")
+                }
+            }
             if !isWatchTarget, (trimmed == "import RevenueCat" || trimmed == "import RevenueCatUI") {
                 Diagnostics.error("\(fileURL.path):\(index + 1): Remove direct '\(trimmed)'; use GraceAppsLibraryRevenueCat instead.")
             }
@@ -247,6 +259,15 @@ private func validateLegacyAPIBypasses(in swiftFiles: [URL], targetName: String)
         }
 
         let stripped = stripComments(from: contents)
+        if !isWatchTarget && !isTestTarget,
+           stripped.range(
+               of: #"(?:onChange\s*\(\s*of:\s*scenePhase\s*\)|didBecomeActiveNotification|willEnterForegroundNotification)[\s\S]{0,600}?(?:preloadJIT|loadRewardedAd)\s*\("#,
+               options: .regularExpression
+           ) != nil {
+            Diagnostics.error(
+                "\(fileURL.path):1: Do not preload ads on app foreground/scenePhase changes; call preloadJIT(for:) when entering an ad-eligible flow."
+            )
+        }
         if stripped.contains("UniversalPurchaseCoordinator.shared.configure(") {
             hasPurchaseCoordinatorConfigure = true
         }
