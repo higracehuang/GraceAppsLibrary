@@ -58,6 +58,7 @@ private func validateSwiftSources(
         validateMockAssetExclusions(in: projectRoot, targetName: targetName, swiftFiles: swiftFiles)
         validateNoAppGemfile(in: projectRoot, targetName: targetName, swiftFiles: swiftFiles)
         validateGitHubWorkflows(in: projectRoot, targetName: targetName, swiftFiles: swiftFiles)
+        validateTestConfiguration(in: projectRoot, targetName: targetName, swiftFiles: swiftFiles)
     }
 }
 
@@ -1505,5 +1506,209 @@ private func validateWorkflowFile(
         Diagnostics.error(
             "\(workflowURL.path):1: \(matchedName) must delegate to higracehuang/\(reusableWorkflow)@main."
         )
+    }
+}
+
+// MARK: - 14. Test Speed & Test Plan Setup
+
+private func validateTestConfiguration(in projectRoot: URL, targetName: String, swiftFiles: [URL]) {
+    guard !isTestTarget(in: swiftFiles, targetName: targetName),
+          !isWatchOrExtensionTarget(in: swiftFiles, targetName: targetName) else {
+        return
+    }
+
+    let fm = FileManager.default
+    let topEntries = (try? fm.contentsOfDirectory(
+        at: projectRoot,
+        includingPropertiesForKeys: [.isDirectoryKey],
+        options: [.skipsHiddenFiles]
+    )) ?? []
+
+    let testDirs = topEntries.filter { url in
+        let isDir = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+        let name = url.lastPathComponent
+        return isDir && !name.hasSuffix("UITests") && (name.hasSuffix("Tests") || name == "Tests")
+    }
+    let uiTestDirs = topEntries.filter { url in
+        let isDir = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+        return isDir && url.lastPathComponent.hasSuffix("UITests")
+    }
+
+    guard !testDirs.isEmpty || !uiTestDirs.isEmpty else { return }
+
+    // 1. Validate scheme TestAction settings (no inherited CoreData debug logging) and test plan split
+    let schemesDirs = topEntries
+        .filter { $0.pathExtension == "xcodeproj" || $0.pathExtension == "xcworkspace" }
+        .map { $0.appendingPathComponent("xcshareddata/xcschemes") }
+
+    let schemeURLs: [URL] = schemesDirs.flatMap { dir -> [URL] in
+        let entries = (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+        return entries.filter { $0.pathExtension == "xcscheme" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
+
+    let xctestplanURLs = findFiles(withExtension: "xctestplan", in: [], projectRoot: projectRoot)
+    let xctestplansByName: [String: URL] = Dictionary(
+        xctestplanURLs.map { ($0.lastPathComponent, $0) },
+        uniquingKeysWith: { first, _ in first }
+    )
+
+    for schemeURL in schemeURLs {
+        guard let xml = try? String(contentsOf: schemeURL, encoding: .utf8) else { continue }
+        validateSchemeTestAction(
+            xml: xml,
+            schemeURL: schemeURL,
+            hasUITests: !uiTestDirs.isEmpty,
+            xctestplansByName: xctestplansByName
+        )
+    }
+
+    if !uiTestDirs.isEmpty && xctestplanURLs.isEmpty {
+        let names = uiTestDirs.map { $0.lastPathComponent }.sorted().joined(separator: ", ")
+        Diagnostics.error(
+            "\(projectRoot.path):1: Project has UI tests (\(names)), but no *.xctestplan files. Create a unit-only default .xctestplan (debuggerEnabled: false) and a separate all-tests .xctestplan."
+        )
+    }
+
+    for planURL in xctestplanURLs {
+        validateTestPlanOptions(planURL: planURL)
+    }
+
+    // 2. Require GraceLaunchFlags.isUnitTestingActive() guard on @main App when unit tests exist
+    if !testDirs.isEmpty {
+        var mainEntryFile: URL? = nil
+        var hasUnitTestGuard = false
+        for fileURL in swiftFiles {
+            guard let contents = try? String(contentsOf: fileURL, encoding: .utf8) else { continue }
+            let stripped = stripComments(from: contents)
+            if stripped.contains("@main") {
+                mainEntryFile = fileURL
+            }
+            if stripped.contains("GraceLaunchFlags.isUnitTestingActive") ||
+               stripped.contains("XCTestConfigurationFilePath") {
+                hasUnitTestGuard = true
+            }
+        }
+        if let entryFile = mainEntryFile, !hasUnitTestGuard {
+            Diagnostics.error(
+                "\(entryFile.path):1: Guard @main App / AppDelegate startup with GraceLaunchFlags.isUnitTestingActive() (skip SDK setup, return EmptyView(), and use in-memory persistence) so unit tests do not boot the full app."
+            )
+        }
+    }
+
+    // 3. Reject slow boilerplate launch tests in *UITests
+    for uiDir in uiTestDirs {
+        guard let enumerator = fm.enumerator(at: uiDir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) else {
+            continue
+        }
+        for case let fileURL as URL in enumerator where fileURL.pathExtension == "swift" {
+            guard let contents = try? String(contentsOf: fileURL, encoding: .utf8) else { continue }
+            let stripped = stripComments(from: contents)
+            if stripped.contains("XCTApplicationLaunchMetric") {
+                Diagnostics.error(
+                    "\(fileURL.path):1: Remove boilerplate XCTApplicationLaunchMetric() from UI tests; it launches the app 5 times per run."
+                )
+            }
+            if stripped.range(
+                of: #"runsForEachTargetApplicationUIConfiguration\s*:\s*Bool\s*\{\s*(?:return\s+)?true\s*\}"#,
+                options: .regularExpression
+            ) != nil {
+                Diagnostics.error(
+                    "\(fileURL.path):1: Remove boilerplate runsForEachTargetApplicationUIConfiguration = true from UI tests; it launches the app repeatedly per UI configuration."
+                )
+            }
+        }
+    }
+}
+
+private func validateSchemeTestAction(
+    xml: String,
+    schemeURL: URL,
+    hasUITests: Bool,
+    xctestplansByName: [String: URL]
+) {
+    // Check if TestAction inherits LaunchAction CoreData debug args
+    if let testActionRange = xml.range(of: #"<TestAction\b[\s\S]*?</TestAction>"#, options: .regularExpression),
+       let launchActionRange = xml.range(of: #"<LaunchAction\b[\s\S]*?</LaunchAction>"#, options: .regularExpression) {
+        let testActionXML = String(xml[testActionRange])
+        let launchActionXML = String(xml[launchActionRange])
+
+        let inheritsLaunchArgs = testActionXML.contains(#"shouldUseLaunchSchemeArgsEnv = "YES""#)
+        let hasCoreDataDebugArgs = launchActionXML.contains("-com.apple.CoreData.SQLDebug") ||
+            launchActionXML.contains("-com.apple.CoreData.ConcurrencyDebug") ||
+            launchActionXML.contains("-com.apple.CoreData.CloudKitDebug")
+        if inheritsLaunchArgs && hasCoreDataDebugArgs {
+            Diagnostics.error(
+                "\(schemeURL.path):1: TestAction has shouldUseLaunchSchemeArgsEnv='YES' while LaunchAction enables CoreData debug logging. Set shouldUseLaunchSchemeArgsEnv='NO' on TestAction."
+            )
+        }
+
+        // If this scheme tests UI tests, require <TestPlans> with a default plan that disables UITests
+        let referencesUITests = testActionXML.contains("UITests")
+        if hasUITests && referencesUITests {
+            let planRefs = captureMatches(
+                pattern: #"<TestPlanReference[^>]*reference\s*=\s*"container:([^"]+\.xctestplan)""#,
+                in: testActionXML
+            )
+            if planRefs.isEmpty {
+                Diagnostics.error(
+                    "\(schemeURL.path):1: Scheme includes UI tests without <TestPlans>. Add a unit-only default .xctestplan and a separate all-tests .xctestplan."
+                )
+            } else {
+                let defaultRef = findDefaultTestPlanReference(in: testActionXML) ?? planRefs[0]
+                let planFileName = URL(fileURLWithPath: defaultRef).lastPathComponent
+                if let planURL = xctestplansByName[planFileName] {
+                    validateDefaultTestPlanDisablesUITests(planURL: planURL)
+                }
+            }
+        }
+    }
+}
+
+private func findDefaultTestPlanReference(in testActionXML: String) -> String? {
+    let tagPattern = #"<TestPlanReference\b[^>]*>"#
+    guard let regex = try? NSRegularExpression(pattern: tagPattern, options: []) else { return nil }
+    let range = NSRange(location: 0, length: testActionXML.utf16.count)
+    for match in regex.matches(in: testActionXML, options: [], range: range) {
+        guard let swiftRange = Range(match.range, in: testActionXML) else { continue }
+        let tag = String(testActionXML[swiftRange])
+        if tag.contains(#"default = "YES""#) || tag.contains(#"default="YES""#) {
+            if let ref = captureMatches(pattern: #"reference\s*=\s*"container:([^"]+\.xctestplan)""#, in: tag).first {
+                return ref
+            }
+        }
+    }
+    return nil
+}
+
+private func validateTestPlanOptions(planURL: URL) {
+    guard let data = try? Data(contentsOf: planURL),
+          let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+        Diagnostics.error("\(planURL.path):1: Invalid JSON in test plan \(planURL.lastPathComponent).")
+        return
+    }
+    let defaultOptions = root["defaultOptions"] as? [String: Any]
+    let debuggerEnabled = defaultOptions?["debuggerEnabled"] as? Bool
+    if debuggerEnabled != false {
+        Diagnostics.error(
+            "\(planURL.path):1: Set defaultOptions.debuggerEnabled to false in \(planURL.lastPathComponent) to skip LLDB attach overhead during test launches."
+        )
+    }
+}
+
+private func validateDefaultTestPlanDisablesUITests(planURL: URL) {
+    guard let data = try? Data(contentsOf: planURL),
+          let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let targets = root["testTargets"] as? [[String: Any]] else {
+        return
+    }
+    for entry in targets {
+        let name = ((entry["target"] as? [String: Any])?["name"] as? String) ?? ""
+        guard name.hasSuffix("UITests") else { continue }
+        let enabled = (entry["enabled"] as? Bool) ?? true
+        if enabled {
+            Diagnostics.error(
+                "\(planURL.path):1: Default test plan '\(planURL.lastPathComponent)' has UI test target '\(name)' enabled. Disable UI tests (\"enabled\": false) in the default unit-test plan."
+            )
+        }
     }
 }

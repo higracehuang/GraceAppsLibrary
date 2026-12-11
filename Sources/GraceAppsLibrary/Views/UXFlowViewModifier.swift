@@ -6,6 +6,9 @@
 //
 
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// View modifier binding `UXFlowOrchestrator`'s presentation items to a single presentation container.
 @MainActor
@@ -67,6 +70,11 @@ public extension View {
         self
             .modifier(UXFlowViewModifier(orchestrator: orchestrator))
             .onAppear {
+                #if canImport(UIKit) && !os(watchOS)
+                if GraceLaunchFlags.isUITestingActive(), UIView.areAnimationsEnabled {
+                    UIView.setAnimationsEnabled(false)
+                }
+                #endif
                 ReviewPromptManager.ensureInitialized()
                 if !orchestrator.isBusy {
                     orchestrator.resetFlowState()

@@ -171,4 +171,27 @@ final class GraceAppsLibraryTests: XCTestCase {
         )
         XCTAssertEqual(unchanged, "Welcome to ReadingClock!")
     }
+
+    func testLaunchFlagsUITestingAndUnitTestingDetection() {
+        XCTAssertTrue(GraceLaunchFlags.isUITestingActive(arguments: ["app", "-UI_TESTING"]))
+        XCTAssertTrue(GraceLaunchFlags.isUITestingActive(arguments: ["app", "-UITesting"]))
+        XCTAssertTrue(GraceLaunchFlags.isUITestingActive(arguments: ["app", "--uitesting"]))
+        XCTAssertFalse(GraceLaunchFlags.isUITestingActive(arguments: ["app"]))
+
+        XCTAssertTrue(
+            GraceLaunchFlags.isUnitTestingActive(
+                arguments: ["app"],
+                environment: ["XCTestConfigurationFilePath": "/tmp/Test.xctestconfiguration"]
+            )
+        )
+        XCTAssertFalse(
+            GraceLaunchFlags.isUnitTestingActive(
+                arguments: ["app", "-UI_TESTING"],
+                environment: ["XCTestConfigurationFilePath": "/tmp/Test.xctestconfiguration"]
+            )
+        )
+        XCTAssertFalse(
+            GraceLaunchFlags.isUnitTestingActive(arguments: ["app"], environment: [:])
+        )
+    }
 }

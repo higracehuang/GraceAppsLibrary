@@ -51,4 +51,32 @@ public enum GraceLaunchFlags {
         return false
         #endif
     }
+
+    /// Returns `true` when launched by an XCUITest runner (`-UI_TESTING`, `-UITesting`, or `--uitesting`).
+    /// Always returns `false` in Release builds.
+    public static func isUITestingActive(
+        arguments: [String] = ProcessInfo.processInfo.arguments
+    ) -> Bool {
+        #if DEBUG
+        return arguments.contains("-UI_TESTING") ||
+            arguments.contains("-UITesting") ||
+            arguments.contains("--uitesting")
+        #else
+        return false
+        #endif
+    }
+
+    /// Returns `true` when running inside a unit-test host (`XCTestConfigurationFilePath` is set and UI testing is not active).
+    /// Always returns `false` in Release builds.
+    public static func isUnitTestingActive(
+        arguments: [String] = ProcessInfo.processInfo.arguments,
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> Bool {
+        #if DEBUG
+        return environment["XCTestConfigurationFilePath"] != nil &&
+            !isUITestingActive(arguments: arguments)
+        #else
+        return false
+        #endif
+    }
 }

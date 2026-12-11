@@ -27,6 +27,9 @@ let package = Package(
         .library(
             name: "GraceAppsLibraryWatch",
             targets: ["GraceAppsLibraryWatch"]),
+        .library(
+            name: "GraceAppsLibraryUITestSupport",
+            targets: ["GraceAppsLibraryUITestSupport"]),
         .plugin(
             name: "GALValidatorPlugin",
             targets: ["GALValidatorPlugin"]),
@@ -80,6 +83,10 @@ let package = Package(
             resources: [
                 .process("Resources"),
             ]
+        ),
+        .target(
+            name: "GraceAppsLibraryUITestSupport",
+            dependencies: []
         ),
         .testTarget(
             name: "GraceAppsLibraryWatchTests",

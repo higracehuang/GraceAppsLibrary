@@ -57,6 +57,8 @@ public final class CloudKitSyncManager: ObservableObject {
     }
 
     private static var isRunningInTestsOrPreviews: Bool {
+        GraceLaunchFlags.isUnitTestingActive() ||
+        GraceLaunchFlags.isUITestingActive() ||
         ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil ||
         ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1"
     }

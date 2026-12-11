@@ -629,6 +629,7 @@ public final class ReviewPromptManager: ObservableObject {
 
     /// Ensures `appInit()` has run at least once for apps that mount `.scopedUXFlow()` without calling `appInit()` explicitly.
     internal static func ensureInitialized() {
+        guard !GraceLaunchFlags.isUnitTestingActive() else { return }
         guard !shared.hasInitializedApp else { return }
         appInit()
     }
@@ -934,7 +935,7 @@ Device: \(deviceModel) (\(osVersion))
         }
 
         #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("-UITesting") ||
+        if GraceLaunchFlags.isUITestingActive() ||
            ProcessInfo.processInfo.arguments.contains("-MockReviewPrompt") {
             GraceLogger.info("UI test mode detected: presenting MockReviewPromptViewController.", category: .review)
             Self.presentMockReviewPrompt()

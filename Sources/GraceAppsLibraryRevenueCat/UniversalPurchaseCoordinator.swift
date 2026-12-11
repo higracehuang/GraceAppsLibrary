@@ -289,6 +289,11 @@ public final class UniversalPurchaseCoordinator: NSObject, ObservableObject {
         // 4. Resolve initial effective state immediately
         self.syncEffective()
 
+        // Skip RevenueCat SDK initialization inside unit-test hosts
+        if GraceLaunchFlags.isUnitTestingActive() {
+            return
+        }
+
         // 5. Configure RevenueCat SDK
         #if DEBUG
         Purchases.logLevel = .debug
