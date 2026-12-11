@@ -27,6 +27,24 @@ private final class MockUniversalPresentableAd: NSObject, UniversalPresentableAd
     }
 }
 
+private final class MockUniversalPresentableRewardedAd: NSObject, UniversalPresentableRewardedAd, FullScreenPresentingAd {
+    weak var fullScreenContentDelegate: FullScreenContentDelegate?
+    var rewardAmount: Int = 1
+    var presentCalled = false
+    var shouldGrantRewardOnPresent = true
+    var autoDismissOnPresent = true
+
+    func present(from rootViewController: UIViewController?, userDidEarnRewardHandler: @escaping () -> Void) {
+        presentCalled = true
+        if shouldGrantRewardOnPresent {
+            userDidEarnRewardHandler()
+        }
+        if autoDismissOnPresent {
+            fullScreenContentDelegate?.adDidDismissFullScreenContent?(self)
+        }
+    }
+}
+
 private final class MockPresentingViewController: UIViewController {
     var lastPresentedVC: UIViewController?
     override func present(_ viewControllerToPresent: UIViewController, animated flag: Bool, completion: (() -> Void)? = nil) {
@@ -51,8 +69,13 @@ final class UniversalAdCoordinatorTests: XCTestCase {
         AdPacingEngine.shared.config.isFirstRunExempt = false
         UniversalAdCoordinator.shared.clearAllAds()
         UniversalAdCoordinator.shared.registeredTriggers.removeAll()
+        UniversalAdCoordinator.shared.registeredRewardedTriggers.removeAll()
         UniversalAdCoordinator.shared.adLoader = nil
+        UniversalAdCoordinator.shared.rewardedAdLoader = nil
         UniversalAdCoordinator.shared.topViewControllerResolver = nil
+        UniversalAdCoordinator.shared.timedPassStore.expireAllPasses(for: ["export_unlock", "dashboard_pass", "notes_pass", "rewarded_during_quiz"])
+        UniversalAdCoordinator.shared.timedPassStore.resetAllDemandMetrics(for: ["export_unlock", "dashboard_pass", "notes_pass", "rewarded_during_quiz"])
+        UXFlowOrchestrator.shared.resetForTesting()
         #if DEBUG
         UniversalAdCoordinator.isMockPresentationEnabled = false
         #endif
@@ -61,8 +84,13 @@ final class UniversalAdCoordinatorTests: XCTestCase {
     override func tearDown() async throws {
         UniversalAdCoordinator.shared.clearAllAds()
         UniversalAdCoordinator.shared.registeredTriggers.removeAll()
+        UniversalAdCoordinator.shared.registeredRewardedTriggers.removeAll()
         UniversalAdCoordinator.shared.adLoader = nil
+        UniversalAdCoordinator.shared.rewardedAdLoader = nil
         UniversalAdCoordinator.shared.topViewControllerResolver = nil
+        UniversalAdCoordinator.shared.timedPassStore.expireAllPasses(for: ["export_unlock", "dashboard_pass", "notes_pass", "rewarded_during_quiz"])
+        UniversalAdCoordinator.shared.timedPassStore.resetAllDemandMetrics(for: ["export_unlock", "dashboard_pass", "notes_pass", "rewarded_during_quiz"])
+        UXFlowOrchestrator.shared.resetForTesting()
         #if DEBUG
         UniversalAdCoordinator.isMockPresentationEnabled = false
         #endif
@@ -667,8 +695,11 @@ final class UniversalAdCoordinatorTests: XCTestCase {
         await fulfillment(of: [exp], timeout: 2.0)
     }
 
-    private enum TestRewardedTrigger: String {
+    private enum TestRewardedTrigger: String, CaseIterable {
         case rewardedDuringQuiz = "rewarded_during_quiz"
+        case exportUnlock = "export_unlock"
+        case dashboardPass = "dashboard_pass"
+        case notesPass = "notes_pass"
     }
 
     private enum TestLimitKey: String {
@@ -690,5 +721,174 @@ final class UniversalAdCoordinatorTests: XCTestCase {
             TestLimitKey.quizzes.rawValue
         )
         XCTAssertFalse(coordinator.isRewardedAdReady(for: TestRewardedTrigger.rewardedDuringQuiz))
+    }
+
+    func testConfigureRewardedPerTriggerPassDurationsAndUniformDefault() {
+        let coordinator = UniversalAdCoordinator.shared
+        coordinator.configureRewarded(
+            adUnits: [
+                TestRewardedTrigger.exportUnlock: "unit-export",
+                .dashboardPass: "unit-stats"
+            ],
+            grantsPassDuration: [
+                .exportUnlock: 12 * 3600,
+                .dashboardPass: 48 * 3600
+            ]
+        )
+        XCTAssertEqual(coordinator.passDuration(for: TestRewardedTrigger.exportUnlock), 12 * 3600)
+        XCTAssertEqual(coordinator.passDuration(for: TestRewardedTrigger.dashboardPass), 48 * 3600)
+        XCTAssertEqual(coordinator.passDuration(for: TestRewardedTrigger.notesPass), TimedPassStore.defaultPassDuration)
+
+        coordinator.configureRewarded(
+            adUnits: [TestRewardedTrigger.exportUnlock: "unit-export"],
+            defaultPassDuration: 6 * 3600
+        )
+        XCTAssertEqual(coordinator.passDuration(for: TestRewardedTrigger.exportUnlock), 6 * 3600)
+    }
+
+    func testRewardedCacheTTLEviction() async {
+        let coordinator = UniversalAdCoordinator.shared
+        coordinator.pacing.isProUser = { false }
+        coordinator.configureRewarded(
+            adUnits: [TestRewardedTrigger.exportUnlock: "unit-export"],
+            defaultPassDuration: 24 * 3600
+        )
+        coordinator.rewardedAdLoader = { _ in MockUniversalPresentableRewardedAd() }
+
+        await coordinator.loadRewardedAd(for: TestRewardedTrigger.exportUnlock)
+        XCTAssertTrue(coordinator.isRewardedAdReady(for: TestRewardedTrigger.exportUnlock))
+
+        coordinator.rewardedAdLoadDates[TestRewardedTrigger.exportUnlock.rawValue] =
+            Date().addingTimeInterval(-(coordinator.pacing.config.cacheTTL + 30))
+
+        XCTAssertFalse(coordinator.isRewardedAdReady(for: TestRewardedTrigger.exportUnlock))
+    }
+
+    func testWatchRewardedAdRunsThroughUXOrchestratorDismissalAndGrantsPass() async {
+        let coordinator = UniversalAdCoordinator.shared
+        coordinator.pacing.isProUser = { false }
+        coordinator.pacing.setFlowPaywallSuppressed(true) // Stale interstitial flag must be cleared
+        coordinator.topViewControllerResolver = { MockPresentingViewController() }
+        UXFlowOrchestrator.shared.interPresentationDelay = 0.01
+
+        coordinator.configureRewarded(
+            adUnits: [TestRewardedTrigger.exportUnlock: "unit-export"],
+            grantsPassDuration: [.exportUnlock: 8 * 3600]
+        )
+
+        var loadCount = 0
+        let firstAd = MockUniversalPresentableRewardedAd()
+        firstAd.autoDismissOnPresent = false
+        let replenishedAd = MockUniversalPresentableRewardedAd()
+        coordinator.rewardedAdLoader = { _ in
+            loadCount += 1
+            return loadCount == 1 ? firstAd : replenishedAd
+        }
+
+        let unlockedExp = expectation(description: "onUnlocked fires only after full-screen dismissal")
+        var didUnlock = false
+
+        await coordinator.watchRewardedAd(for: TestRewardedTrigger.exportUnlock, timeoutSeconds: 1.0) {
+            didUnlock = true
+            unlockedExp.fulfill()
+        }
+
+        XCTAssertTrue(firstAd.presentCalled)
+        XCTAssertFalse(coordinator.pacing.isFlowPaywallSuppressed)
+        // Before AdMob dismissal fires, sheet callback must not have fired yet
+        XCTAssertFalse(didUnlock)
+
+        coordinator.adDidDismissFullScreenContent(firstAd)
+        await fulfillment(of: [unlockedExp], timeout: 1.5)
+
+        XCTAssertTrue(coordinator.timedPassStore.hasActivePass(for: TestRewardedTrigger.exportUnlock))
+        let metrics = coordinator.timedPassStore.demandMetrics(for: TestRewardedTrigger.exportUnlock)
+        XCTAssertEqual(metrics.taps, 1)
+        XCTAssertEqual(metrics.unlocked, 1)
+        XCTAssertEqual(metrics.unavailable, 0)
+        // Dismissal should trigger background replenishment
+        XCTAssertGreaterThanOrEqual(loadCount, 2)
+    }
+
+    func testWatchRewardedAdEarlyDismissDoesNotGrantPass() async {
+        let coordinator = UniversalAdCoordinator.shared
+        coordinator.pacing.isProUser = { false }
+        coordinator.topViewControllerResolver = { MockPresentingViewController() }
+        UXFlowOrchestrator.shared.interPresentationDelay = 0.01
+
+        coordinator.configureRewarded(
+            adUnits: [TestRewardedTrigger.dashboardPass: "unit-stats"],
+            defaultPassDuration: 24 * 3600
+        )
+
+        let ad = MockUniversalPresentableRewardedAd()
+        ad.shouldGrantRewardOnPresent = false
+        ad.autoDismissOnPresent = false
+        coordinator.rewardedAdLoader = { _ in ad }
+
+        var unlocked = false
+        await coordinator.watchRewardedAd(for: TestRewardedTrigger.dashboardPass, timeoutSeconds: 1.0) {
+            unlocked = true
+        }
+
+        XCTAssertTrue(ad.presentCalled)
+        coordinator.adDidDismissFullScreenContent(ad)
+        try? await Task.sleep(nanoseconds: 100_000_000)
+
+        XCTAssertFalse(unlocked)
+        XCTAssertFalse(coordinator.timedPassStore.hasActivePass(for: TestRewardedTrigger.dashboardPass))
+        XCTAssertNil(coordinator.unavailableRewardedTrigger)
+        let metrics = coordinator.timedPassStore.demandMetrics(for: TestRewardedTrigger.dashboardPass)
+        XCTAssertEqual(metrics.taps, 1)
+        XCTAssertEqual(metrics.unlocked, 0)
+        XCTAssertEqual(metrics.unavailable, 0)
+    }
+
+    func testWatchRewardedAdTimeoutMarksUnavailableWithoutFreePass() async {
+        let coordinator = UniversalAdCoordinator.shared
+        coordinator.pacing.isProUser = { false }
+        coordinator.configureRewarded(
+            adUnits: [TestRewardedTrigger.notesPass: "unit-notes"],
+            defaultPassDuration: 24 * 3600
+        )
+
+        coordinator.rewardedAdLoader = { _ in
+            try await Task.sleep(nanoseconds: 500_000_000)
+            return MockUniversalPresentableRewardedAd()
+        }
+
+        var unlocked = false
+        await coordinator.watchRewardedAd(for: TestRewardedTrigger.notesPass, timeoutSeconds: 0.08) {
+            unlocked = true
+        }
+
+        XCTAssertFalse(unlocked)
+        XCTAssertFalse(coordinator.isRewardedAdLoading)
+        XCTAssertEqual(coordinator.unavailableRewardedTrigger, TestRewardedTrigger.notesPass.rawValue)
+        XCTAssertFalse(coordinator.timedPassStore.hasActivePass(for: TestRewardedTrigger.notesPass))
+        let metrics = coordinator.timedPassStore.demandMetrics(for: TestRewardedTrigger.notesPass)
+        XCTAssertEqual(metrics.taps, 1)
+        XCTAssertEqual(metrics.unavailable, 1)
+    }
+
+    func testWatchRewardedAdProUserUnlocksImmediatelyWithoutAd() async {
+        let coordinator = UniversalAdCoordinator.shared
+        coordinator.pacing.isProUser = { true }
+        coordinator.configureRewarded(
+            adUnits: [TestRewardedTrigger.exportUnlock: "unit-export"],
+            defaultPassDuration: 24 * 3600
+        )
+        coordinator.rewardedAdLoader = { _ in
+            XCTFail("Pro user must never trigger rewarded ad network loads")
+            return MockUniversalPresentableRewardedAd()
+        }
+
+        var unlocked = false
+        await coordinator.watchRewardedAd(for: TestRewardedTrigger.exportUnlock, timeoutSeconds: 1.0) {
+            unlocked = true
+        }
+
+        XCTAssertTrue(unlocked)
+        XCTAssertNil(coordinator.unavailableRewardedTrigger)
     }
 }

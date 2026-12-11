@@ -69,5 +69,20 @@ public enum Constants {
         public static let exportErrorMessage = "export.error.message"
         public static let exportErrorOK = "export.error.ok"
         public static let exportPDFFooterFormat = "export.pdf.footer_format"
+
+        public static let rewardedUnlockDefaultTitle = "rewarded_unlock.default_title"
+        public static let rewardedUnlockDefaultMessage = "rewarded_unlock.default_message"
+        public static let rewardedUnlockWatchAdButton = "rewarded_unlock.watch_ad_button"
+        public static let rewardedUnlockProButton = "rewarded_unlock.pro_button"
+        public static let rewardedUnlockCancelButton = "rewarded_unlock.cancel_button"
+        public static let rewardedUnlockLoading = "rewarded_unlock.loading"
+        public static let rewardedUnlockUnavailableTitle = "rewarded_unlock.unavailable_title"
+        public static let rewardedUnlockUnavailableMessage = "rewarded_unlock.unavailable_message"
+        public static let rewardedUnlockUnavailableRetry = "rewarded_unlock.unavailable_retry"
+        public static let rewardedUnlockUnavailableOK = "rewarded_unlock.unavailable_ok"
+        public static let rewardedUnlockPassActive = "rewarded_unlock.pass_active"
+        public static let rewardedUnlockUpgradeShort = "rewarded_unlock.upgrade_short"
+        public static let rewardedUnlockRemainingHoursFormat = "rewarded_unlock.remaining_hours_format"
+        public static let rewardedUnlockRemainingMinutesFormat = "rewarded_unlock.remaining_minutes_format"
     }
 }

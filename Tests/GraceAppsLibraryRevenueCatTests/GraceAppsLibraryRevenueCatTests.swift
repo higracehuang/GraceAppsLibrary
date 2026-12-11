@@ -268,4 +268,25 @@ final class GraceAppsLibraryRevenueCatTests: XCTestCase {
         XCTAssertEqual(coordinator.earnedCredits(for: TestLimitKey.photoSets), 0)
         coordinator.configureLimits([String: Int]())
     }
+
+    func testTimedPassAccessAndProBypass() {
+        TimedPassStore.shared.expireAllPasses(for: ["export_unlock", "stats_pass"])
+        coordinator.debugOverride = .automatic
+        coordinator.setStoreStatus(false)
+
+        XCTAssertFalse(coordinator.hasAccess(toPassKey: "export_unlock"))
+        XCTAssertNil(coordinator.remainingPassTime(forPassKey: "export_unlock"))
+
+        TimedPassStore.shared.grantPass(duration: 2 * 3600, for: "export_unlock")
+        XCTAssertTrue(coordinator.hasAccess(toPassKey: "export_unlock"))
+        XCTAssertFalse(coordinator.hasAccess(toPassKey: "stats_pass"))
+        XCTAssertNotNil(coordinator.remainingPassTime(forPassKey: "export_unlock"))
+
+        // Pro bypass grants access without an active pass and hides countdown label
+        coordinator.setStoreStatus(true)
+        XCTAssertTrue(coordinator.hasAccess(toPassKey: "stats_pass"))
+        XCTAssertNil(coordinator.remainingPassTime(forPassKey: "export_unlock"))
+
+        TimedPassStore.shared.expireAllPasses(for: ["export_unlock", "stats_pass"])
+    }
 }

@@ -180,3 +180,20 @@
 "export.error.message" = "无法生成导出文件，请重试。";
 "export.error.ok" = "好";
 "export.pdf.footer_format" = "第 %d 页 • 由 %@ 导出于 %@";
+
+/* Rewarded Ads & Timed Passes (TimedPassStore & RewardedUnlockPrompt) */
+"rewarded_unlock.default_title" = "功能已锁定";
+"rewarded_unlock.default_message" = "观看一段短视频广告即可获得 24 小时解锁，或升级 Pro 永久解锁。";
+"rewarded_unlock.watch_ad_button" = "观看短视频广告（24 小时解锁）";
+"rewarded_unlock.pro_button" = "升级 Pro 永久解锁";
+"rewarded_unlock.cancel_button" = "暂不";
+"rewarded_unlock.loading" = "正在加载广告…";
+"rewarded_unlock.unavailable_title" = "暂无可用广告";
+"rewarded_unlock.unavailable_message" = "暂时无法加载视频广告。请稍后再试，或升级 Pro 永久解锁。";
+"rewarded_unlock.unavailable_retry" = "重试";
+"rewarded_unlock.unavailable_ok" = "好";
+"rewarded_unlock.pass_active" = "24 小时通行证生效中";
+"rewarded_unlock.upgrade_short" = "升级";
+"rewarded_unlock.remaining_hours_format" = "剩余 %d 小时";
+"rewarded_unlock.remaining_minutes_format" = "剩余 %d 分钟";
+

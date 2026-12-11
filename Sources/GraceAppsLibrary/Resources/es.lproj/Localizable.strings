@@ -180,3 +180,20 @@
 "export.error.message" = "No se pudo generar el archivo de exportación. Inténtalo de nuevo.";
 "export.error.ok" = "Aceptar";
 "export.pdf.footer_format" = "Página %d • Exportado con %@ el %@";
+
+/* Rewarded Ads & Timed Passes (TimedPassStore & RewardedUnlockPrompt) */
+"rewarded_unlock.default_title" = "Función bloqueada";
+"rewarded_unlock.default_message" = "Mira un anuncio corto para obtener acceso por 24 horas o pásate a Pro para acceso de por vida.";
+"rewarded_unlock.watch_ad_button" = "Ver anuncio corto (acceso 24 h)";
+"rewarded_unlock.pro_button" = "Desbloquear para siempre con Pro";
+"rewarded_unlock.cancel_button" = "Ahora no";
+"rewarded_unlock.loading" = "Cargando anuncio...";
+"rewarded_unlock.unavailable_title" = "No hay anuncios disponibles";
+"rewarded_unlock.unavailable_message" = "No pudimos cargar un anuncio de video en este momento. Inténtalo de nuevo más tarde o desbloquea Pro.";
+"rewarded_unlock.unavailable_retry" = "Reintentar";
+"rewarded_unlock.unavailable_ok" = "Aceptar";
+"rewarded_unlock.pass_active" = "Pase de 24 h activo";
+"rewarded_unlock.upgrade_short" = "Mejorar";
+"rewarded_unlock.remaining_hours_format" = "%dh rest.";
+"rewarded_unlock.remaining_minutes_format" = "%dm rest.";
+

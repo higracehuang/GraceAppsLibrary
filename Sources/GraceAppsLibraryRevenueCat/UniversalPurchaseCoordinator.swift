@@ -57,6 +57,10 @@ public final class UniversalPurchaseCoordinator: NSObject, ObservableObject {
 
     private var customerInfoStreamTask: Task<Void, Never>? = nil
     private var bonusStoreObserver: NSObjectProtocol? = nil
+    private var timedPassStoreObserver: NSObjectProtocol? = nil
+    #if canImport(UIKit) && !os(watchOS)
+    private var foregroundObserver: NSObjectProtocol? = nil
+    #endif
 
     private override init() {
         super.init()
@@ -70,6 +74,26 @@ public final class UniversalPurchaseCoordinator: NSObject, ObservableObject {
                 self?.objectWillChange.send()
             }
         }
+        timedPassStoreObserver = NotificationCenter.default.addObserver(
+            forName: TimedPassStore.didChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.objectWillChange.send()
+            }
+        }
+        #if canImport(UIKit) && !os(watchOS)
+        foregroundObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.objectWillChange.send()
+            }
+        }
+        #endif
     }
 
     public func wirePacingEngines() {
@@ -140,6 +164,29 @@ public final class UniversalPurchaseCoordinator: NSObject, ObservableObject {
         let updated = UserDefaults.standard.integer(forKey: storageKey) + amount
         UserDefaults.standard.set(updated, forKey: storageKey)
         objectWillChange.send()
+    }
+
+    // MARK: - Timed Feature Passes
+
+    /// Returns `true` if the user is Pro or holds an active timed pass in `TimedPassStore` for `key`.
+    public func hasAccess(toPassKey key: String, at date: Date = Date()) -> Bool {
+        isPro || TimedPassStore.shared.hasActivePass(for: key, at: date)
+    }
+
+    /// Overload for raw-representable rewarded pass trigger enums.
+    public func hasAccess<T: RawRepresentable>(toPass key: T, at date: Date = Date()) -> Bool where T.RawValue == String {
+        hasAccess(toPassKey: key.rawValue, at: date)
+    }
+
+    /// Returns a compact localized label for remaining pass time (e.g. `"24h left"`), or `nil` if inactive or Pro.
+    public func remainingPassTime(forPassKey key: String, at date: Date = Date()) -> String? {
+        guard !isPro else { return nil }
+        return TimedPassStore.shared.remainingTimeFormatted(for: key, at: date)
+    }
+
+    /// Overload for raw-representable rewarded pass trigger enums.
+    public func remainingPassTime<T: RawRepresentable>(for key: T, at date: Date = Date()) -> String? where T.RawValue == String {
+        remainingPassTime(forPassKey: key.rawValue, at: date)
     }
 
     /// Adds earned bonus credits (e.g. from rewarded ads) for the given limit key.

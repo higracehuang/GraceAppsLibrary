@@ -180,3 +180,20 @@
 "export.error.message" = "書き出しファイルを作成できませんでした。もう一度お試しください。";
 "export.error.ok" = "OK";
 "export.pdf.footer_format" = "%d ページ • %@ で書き出し（%@）";
+
+/* Rewarded Ads & Timed Passes (TimedPassStore & RewardedUnlockPrompt) */
+"rewarded_unlock.default_title" = "機能はロックされています";
+"rewarded_unlock.default_message" = "短い動画広告を見て24時間アクセスを開放するか、Proにアップグレードして永久アクセスを手に入れましょう。";
+"rewarded_unlock.watch_ad_button" = "短い広告を見る（24時間有効）";
+"rewarded_unlock.pro_button" = "Proで永久に解除";
+"rewarded_unlock.cancel_button" = "今はしない";
+"rewarded_unlock.loading" = "広告を読み込み中...";
+"rewarded_unlock.unavailable_title" = "現在利用できる広告がありません";
+"rewarded_unlock.unavailable_message" = "ただいま動画広告を読み込めませんでした。しばらくしてから再度お試しいただくか、Proで解除してください。";
+"rewarded_unlock.unavailable_retry" = "再試行";
+"rewarded_unlock.unavailable_ok" = "OK";
+"rewarded_unlock.pass_active" = "24時間パス有効";
+"rewarded_unlock.upgrade_short" = "アップグレード";
+"rewarded_unlock.remaining_hours_format" = "残り%d時間";
+"rewarded_unlock.remaining_minutes_format" = "残り%d分";
+

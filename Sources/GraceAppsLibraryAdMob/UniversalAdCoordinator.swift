@@ -19,9 +19,24 @@ public protocol UniversalPresentableAd: AnyObject {
 
 extension InterstitialAd: UniversalPresentableAd {}
 
-/// Centralized, production-grade Google Mobile Ads (AdMob) interstitial coordinator.
+/// A protocol abstracting full-screen presentable rewarded ads (such as `RewardedAd`).
+@MainActor
+public protocol UniversalPresentableRewardedAd: AnyObject {
+    var fullScreenContentDelegate: FullScreenContentDelegate? { get set }
+    var rewardAmount: Int { get }
+    func present(from rootViewController: UIViewController?, userDidEarnRewardHandler: @escaping () -> Void)
+}
+
+extension RewardedAd: UniversalPresentableRewardedAd {
+    public var rewardAmount: Int {
+        Int(truncating: adReward.amount)
+    }
+}
+
+/// Centralized, production-grade Google Mobile Ads (AdMob) interstitial and rewarded coordinator.
 /// Encapsulates JIT preloading, 50-minute cache TTL hygiene, AdPacingEngine debouncing,
-/// top view controller presentation, automated UI test mock presentation, and full-screen delegate events.
+/// timed-pass rewards, UXFlowOrchestrator integration, top view controller presentation,
+/// automated UI test mock presentation, and full-screen delegate events.
 @MainActor
 public final class UniversalAdCoordinator: NSObject, FullScreenContentDelegate, ObservableObject {
     public static let shared = UniversalAdCoordinator()
@@ -51,11 +66,30 @@ public final class UniversalAdCoordinator: NSObject, FullScreenContentDelegate, 
     /// Mapping of rewarded ad trigger identifiers to `FreeLimit` keys that receive earned credits.
     public private(set) var rewardedCreditTargets: [String: String] = [:]
 
+    /// Mapping of rewarded ad trigger identifiers to timed pass durations (in seconds).
+    public private(set) var rewardedPassDurations: [String: TimeInterval] = [:]
+
     /// Whether at least one rewarded ad is currently loaded and ready to present.
     @Published public private(set) var isRewardedAdReady: Bool = false
 
-    internal var cachedRewardedAds: [String: RewardedAd] = [:]
+    /// Whether a rewarded ad is currently loading while the user waits to unlock a placement.
+    @Published public private(set) var isRewardedAdLoading: Bool = false
+
+    /// Trigger raw value set when no rewarded ad inventory could be loaded or presented, clearing via UI alert bindings.
+    @Published public var unavailableRewardedTrigger: String? = nil
+
+    internal var cachedRewardedAds: [String: UniversalPresentableRewardedAd] = [:]
+    internal var rewardedAdLoadDates: [String: Date] = [:]
+    internal var registeredRewardedTriggers: Set<String> = []
     internal var activeRewardedLoadingTriggers: Set<String> = []
+    internal var activeRewardedAd: UniversalPresentableRewardedAd?
+    internal var activeRewardedPresentingTrigger: String?
+    internal var activeRewardedDidEarnReward: Bool = false
+    internal var activeRewardedOnReward: (@MainActor (Int) -> Void)?
+    internal var activeRewardedCompletion: (@MainActor (_ presented: Bool, _ earnedReward: Bool) -> Void)?
+    internal var rewardedAdLoader: ((String) async throws -> UniversalPresentableRewardedAd)?
+    internal var timedPassStore: TimedPassStore = .shared
+    internal var bonusStore: FreeLimitBonusStore = .shared
 
     // MARK: - Internal State
 
@@ -181,6 +215,22 @@ public final class UniversalAdCoordinator: NSObject, FullScreenContentDelegate, 
             adLoadDates.removeValue(forKey: trigger)
             GraceLogger.ads("Discarded expired interstitial ad cache for trigger '\(trigger)' (TTL exceeded).", level: .info)
         }
+
+        var expiredRewardedTriggers: [String] = []
+        for (trigger, date) in rewardedAdLoadDates {
+            if now.timeIntervalSince(date) >= ttl {
+                expiredRewardedTriggers.append(trigger)
+            }
+        }
+
+        for trigger in expiredRewardedTriggers {
+            cachedRewardedAds.removeValue(forKey: trigger)
+            rewardedAdLoadDates.removeValue(forKey: trigger)
+            GraceLogger.ads("Discarded expired rewarded ad cache for trigger '\(trigger)' (TTL exceeded).", level: .info)
+        }
+        if !expiredRewardedTriggers.isEmpty {
+            isRewardedAdReady = !cachedRewardedAds.isEmpty
+        }
     }
 
     /// Checks whether an ad is cached, unexpired, and ready to present for the given trigger.
@@ -194,8 +244,19 @@ public final class UniversalAdCoordinator: NSObject, FullScreenContentDelegate, 
         cachedAds.removeAll()
         adLoadDates.removeAll()
         activeLoadingTriggers.removeAll()
+        cachedRewardedAds.removeAll()
+        rewardedAdLoadDates.removeAll()
+        activeRewardedLoadingTriggers.removeAll()
+        activeRewardedAd = nil
+        activeRewardedPresentingTrigger = nil
+        activeRewardedDidEarnReward = false
+        activeRewardedOnReward = nil
+        activeRewardedCompletion = nil
         isShowingAd = false
         isInterstitialLoading = false
+        isRewardedAdReady = false
+        isRewardedAdLoading = false
+        unavailableRewardedTrigger = nil
         GraceLogger.ads("Cleared all cached ads in UniversalAdCoordinator.", level: .info)
     }
 
@@ -275,11 +336,19 @@ public final class UniversalAdCoordinator: NSObject, FullScreenContentDelegate, 
         } else if adUnitMap["default"] != nil {
             triggersToRefresh = ["default"]
         } else {
-            return
+            triggersToRefresh = []
         }
 
         for trigger in triggersToRefresh {
             await preloadJIT(for: trigger)
+        }
+
+        guard !pacing.isProUser() else { return }
+        let rewardedTriggers = !registeredRewardedTriggers.isEmpty
+            ? registeredRewardedTriggers
+            : Set(rewardedAdUnitMap.keys)
+        for key in rewardedTriggers where !key.isEmpty && !timedPassStore.hasActivePass(for: key) {
+            await loadRewardedAd(forKey: key)
         }
     }
 
@@ -462,6 +531,22 @@ public final class UniversalAdCoordinator: NSObject, FullScreenContentDelegate, 
         didFailToPresentFullScreenContentWithError error: Error
     ) {
         Task { @MainActor in
+            if let rewardedAd = self.activeRewardedAd, ad === rewardedAd {
+                GraceLogger.ads("AdMob rewarded ad failed to present: \(error.localizedDescription)", level: .error)
+                let trigger = self.activeRewardedPresentingTrigger ?? "default"
+                let callback = self.activeRewardedCompletion
+                self.isShowingAd = false
+                self.activeRewardedAd = nil
+                self.activeRewardedPresentingTrigger = nil
+                self.activeRewardedDidEarnReward = false
+                self.activeRewardedOnReward = nil
+                self.activeRewardedCompletion = nil
+                callback?(false, false)
+
+                await self.loadRewardedAd(forKey: trigger)
+                return
+            }
+
             GraceLogger.ads("AdMob interstitial failed to present: \(error.localizedDescription)", level: .error)
             self.isShowingAd = false
             let callback = self.activeDismissalCallback
@@ -476,19 +561,37 @@ public final class UniversalAdCoordinator: NSObject, FullScreenContentDelegate, 
 
     public nonisolated func adWillPresentFullScreenContent(_ ad: FullScreenPresentingAd) {
         Task { @MainActor in
-            GraceLogger.ads("AdMob interstitial will present full screen content.", level: .info)
+            GraceLogger.ads("AdMob full screen ad will present content.", level: .info)
             self.isShowingAd = true
         }
     }
 
     public nonisolated func adWillDismissFullScreenContent(_ ad: FullScreenPresentingAd) {
         Task { @MainActor in
-            GraceLogger.ads("AdMob interstitial will dismiss full screen content.", level: .info)
+            GraceLogger.ads("AdMob full screen ad will dismiss content.", level: .info)
         }
     }
 
     public nonisolated func adDidDismissFullScreenContent(_ ad: FullScreenPresentingAd) {
         Task { @MainActor in
+            if let rewardedAd = self.activeRewardedAd, ad === rewardedAd {
+                GraceLogger.ads("AdMob rewarded ad dismissed cleanly (earned=\(self.activeRewardedDidEarnReward)).", level: .info)
+                let trigger = self.activeRewardedPresentingTrigger ?? "default"
+                let earned = self.activeRewardedDidEarnReward
+                let callback = self.activeRewardedCompletion
+                self.isShowingAd = false
+                self.activeRewardedAd = nil
+                self.activeRewardedPresentingTrigger = nil
+                self.activeRewardedDidEarnReward = false
+                self.activeRewardedOnReward = nil
+                self.activeRewardedCompletion = nil
+                callback?(true, earned)
+
+                // Replenish next rewarded ad for future demand
+                await self.loadRewardedAd(forKey: trigger)
+                return
+            }
+
             GraceLogger.ads("AdMob interstitial dismissed cleanly.", level: .info)
             self.isShowingAd = false
             let callback = self.activeDismissalCallback
@@ -574,11 +677,17 @@ extension UniversalAdCoordinator {
         isPro: (() -> Bool)? = nil
     ) where T.RawValue == String {
         var mapped: [String: String] = [:]
+        var triggers: Set<String> = []
         for (key, value) in adUnits {
             mapped[key.rawValue] = value
+            if !key.rawValue.isEmpty {
+                triggers.insert(key.rawValue)
+            }
         }
         self.rewardedAdUnitMap = mapped
         self.rewardedCreditTargets = [:]
+        self.rewardedPassDurations = [:]
+        self.registeredRewardedTriggers = triggers
         if let isPro = isPro {
             self.pacing.isProUser = isPro
         }
@@ -599,14 +708,73 @@ extension UniversalAdCoordinator {
         self.rewardedCreditTargets = targets
     }
 
-    /// Returns whether a rewarded ad is loaded and ready for the given enum trigger.
+    /// Configures rewarded ad unit IDs with per-trigger timed pass durations (recorded in `TimedPassStore`).
+    public func configureRewarded<T: Hashable & RawRepresentable>(
+        adUnits: [T: String],
+        grantsPassDuration: [T: TimeInterval],
+        isPro: (() -> Bool)? = nil
+    ) where T.RawValue == String {
+        configureRewarded(adUnits: adUnits, isPro: isPro)
+        var durations: [String: TimeInterval] = [:]
+        for (trigger, duration) in grantsPassDuration where duration > 0 {
+            durations[trigger.rawValue] = duration
+        }
+        self.rewardedPassDurations = durations
+    }
+
+    /// Configures rewarded ad unit IDs with a uniform timed pass duration (default: 24 hours) for every trigger.
+    public func configureRewarded<T: Hashable & RawRepresentable>(
+        adUnits: [T: String],
+        defaultPassDuration: TimeInterval = TimedPassStore.defaultPassDuration,
+        isPro: (() -> Bool)? = nil
+    ) where T.RawValue == String {
+        var durations: [T: TimeInterval] = [:]
+        for key in adUnits.keys {
+            durations[key] = defaultPassDuration
+        }
+        configureRewarded(adUnits: adUnits, grantsPassDuration: durations, isPro: isPro)
+    }
+
+    /// Returns the configured pass duration in seconds for `key`, defaulting to `TimedPassStore.defaultPassDuration`.
+    public func passDuration(forKey key: String) -> TimeInterval {
+        rewardedPassDurations[key] ?? TimedPassStore.defaultPassDuration
+    }
+
+    /// Returns the configured pass duration in seconds for `trigger`, defaulting to `TimedPassStore.defaultPassDuration`.
+    public func passDuration<T: RawRepresentable>(for trigger: T) -> TimeInterval where T.RawValue == String {
+        passDuration(forKey: trigger.rawValue)
+    }
+
+    /// Returns whether an unexpired rewarded ad is loaded and ready for `key`.
+    public func isRewardedAdReady(forKey key: String) -> Bool {
+        cleanExpiredAds()
+        return cachedRewardedAds[key] != nil
+    }
+
+    /// Returns whether an unexpired rewarded ad is loaded and ready for the given enum trigger.
     public func isRewardedAdReady<T: RawRepresentable>(for trigger: T) -> Bool where T.RawValue == String {
-        cachedRewardedAds[trigger.rawValue] != nil
+        isRewardedAdReady(forKey: trigger.rawValue)
+    }
+
+    /// Preloads all registered rewarded triggers for non-Pro users when they lack an active pass and cached ad.
+    public func preloadAllRewardedIfNeeded() {
+        guard !pacing.isProUser() else { return }
+        let keys = !registeredRewardedTriggers.isEmpty ? registeredRewardedTriggers : Set(rewardedAdUnitMap.keys)
+        for key in keys where !key.isEmpty && !timedPassStore.hasActivePass(for: key) && !isRewardedAdReady(forKey: key) {
+            Task { @MainActor [weak self] in
+                await self?.loadRewardedAd(forKey: key)
+            }
+        }
     }
 
     /// Preloads a rewarded ad for the given enum trigger if the user is not Pro.
     public func loadRewardedAd<T: RawRepresentable>(for trigger: T) async where T.RawValue == String {
-        let key = trigger.rawValue
+        await loadRewardedAd(forKey: trigger.rawValue)
+    }
+
+    /// Preloads a rewarded ad for the given string key if eligible and not already cached or in-flight.
+    public func loadRewardedAd(forKey key: String) async {
+        cleanExpiredAds()
         guard canShowAds else { return }
         guard cachedRewardedAds[key] == nil, !activeRewardedLoadingTriggers.contains(key) else { return }
         guard let unitID = rewardedAdUnitMap[key], !unitID.isEmpty else {
@@ -614,13 +782,22 @@ extension UniversalAdCoordinator {
             return
         }
 
+        if !key.isEmpty {
+            registeredRewardedTriggers.insert(key)
+        }
         activeRewardedLoadingTriggers.insert(key)
         defer { activeRewardedLoadingTriggers.remove(key) }
 
         do {
-            let ad = try await RewardedAd.load(with: unitID, request: Request())
+            let ad: UniversalPresentableRewardedAd
+            if let loader = rewardedAdLoader {
+                ad = try await loader(unitID)
+            } else {
+                ad = try await RewardedAd.load(with: unitID, request: Request())
+            }
             ad.fullScreenContentDelegate = self
             cachedRewardedAds[key] = ad
+            rewardedAdLoadDates[key] = Date()
             isRewardedAdReady = !cachedRewardedAds.isEmpty
             GraceLogger.ads("Loaded rewarded ad for trigger '\(key)'.", level: .info)
         } catch {
@@ -628,36 +805,243 @@ extension UniversalAdCoordinator {
         }
     }
 
-    /// Presents a cached rewarded ad for the given enum trigger, automatically granting credits to any configured `FreeLimit` key and invoking optional `onReward`.
+    /// Attempts to load a rewarded ad within `timeoutSeconds`, returning `true` if cached before timeout.
+    internal func loadRewardedAdWithTimeout(forKey key: String, timeoutSeconds: TimeInterval = 8.0) async -> Bool {
+        if isRewardedAdReady(forKey: key) {
+            return true
+        }
+        let clampedTimeout = max(0.05, timeoutSeconds)
+
+        return await withCheckedContinuation { continuation in
+            var didResume = false
+            var timeoutTask: Task<Void, Never>?
+
+            let loadTask = Task { @MainActor [weak self] in
+                guard let self else {
+                    if !didResume {
+                        didResume = true
+                        continuation.resume(returning: false)
+                    }
+                    return
+                }
+                await self.loadRewardedAd(forKey: key)
+                timeoutTask?.cancel()
+                if !didResume {
+                    didResume = true
+                    continuation.resume(returning: self.isRewardedAdReady(forKey: key))
+                }
+            }
+
+            timeoutTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(clampedTimeout * 1_000_000_000))
+                guard !Task.isCancelled else { return }
+                loadTask.cancel()
+                self?.activeRewardedLoadingTriggers.remove(key)
+                if !didResume {
+                    didResume = true
+                    continuation.resume(returning: false)
+                }
+            }
+        }
+    }
+
+    /// Presents a cached rewarded ad for the given enum trigger, granting configured credits or timed passes and invoking `onReward`.
     @discardableResult
     public func presentRewardedAd<T: RawRepresentable>(
         for trigger: T,
         from viewController: UIViewController? = nil,
         onReward: ((Int) -> Void)? = nil
     ) -> Bool where T.RawValue == String {
-        let key = trigger.rawValue
-        guard canShowAds else { return false }
-        guard let ad = cachedRewardedAds.removeValue(forKey: key) else {
-            GraceLogger.ads("Rewarded ad not ready for trigger '\(key)'.", level: .warning)
-            isRewardedAdReady = !cachedRewardedAds.isEmpty
-            return false
-        }
-        isRewardedAdReady = !cachedRewardedAds.isEmpty
-        guard let hostVC = viewController ?? resolveTopViewController() else {
-            GraceLogger.ads("Could not find host view controller for rewarded ad '\(key)'.", level: .error)
+        presentRewardedAd(forKey: trigger.rawValue, from: viewController, onReward: onReward)
+    }
+
+    /// Presents a cached rewarded ad and invokes `onDismiss(presented, earnedReward)` after the full-screen ad closes.
+    @discardableResult
+    internal func presentRewardedAd(
+        forKey key: String,
+        from viewController: UIViewController? = nil,
+        onReward: ((Int) -> Void)? = nil,
+        onDismiss: (@MainActor (_ presented: Bool, _ earnedReward: Bool) -> Void)? = nil
+    ) -> Bool {
+        cleanExpiredAds()
+        guard canShowAds else {
+            onDismiss?(false, false)
             return false
         }
 
-        isShowingAd = true
-        ad.present(from: hostVC) { [weak self] in
-            let amount = Int(truncating: ad.adReward.amount)
-            GraceLogger.ads("Rewarded ad granted reward: \(amount) for '\(key)'.", level: .info)
-            if let limitKey = self?.rewardedCreditTargets[key] {
-                FreeLimitBonusStore.shared.addCredits(amount, for: limitKey)
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-MockAdPresentation") || UniversalAdCoordinator.isMockPresentationEnabled {
+            guard let hostVC = viewController ?? resolveTopViewController() else {
+                onDismiss?(false, false)
+                return false
             }
-            onReward?(amount)
+
+            isShowingAd = true
+            let mockVC = MockRewardedAdViewController(placementTitle: key) { [weak self] earnedReward in
+                guard let self else {
+                    onDismiss?(true, earnedReward)
+                    return
+                }
+                self.isShowingAd = false
+                if earnedReward {
+                    self.grantReward(amount: 1, forKey: key, callback: onReward)
+                }
+                onDismiss?(true, earnedReward)
+            }
+
+            if hostVC.isBeingDismissed || hostVC.presentedViewController?.isBeingDismissed == true {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+                    guard let freshTop = self?.resolveTopViewController() else {
+                        self?.isShowingAd = false
+                        onDismiss?(false, false)
+                        return
+                    }
+                    freshTop.present(mockVC, animated: true)
+                }
+                return true
+            }
+
+            hostVC.present(mockVC, animated: true)
+            return true
         }
+        #endif
+
+        guard let ad = cachedRewardedAds.removeValue(forKey: key) else {
+            rewardedAdLoadDates.removeValue(forKey: key)
+            isRewardedAdReady = !cachedRewardedAds.isEmpty
+            GraceLogger.ads("Rewarded ad not ready for trigger '\(key)'. Triggering replenishment...", level: .warning)
+            onDismiss?(false, false)
+            Task { @MainActor [weak self] in
+                await self?.loadRewardedAd(forKey: key)
+            }
+            return false
+        }
+        rewardedAdLoadDates.removeValue(forKey: key)
+        isRewardedAdReady = !cachedRewardedAds.isEmpty
+
+        guard let hostVC = viewController ?? resolveTopViewController() else {
+            GraceLogger.ads("Could not find host view controller for rewarded ad '\(key)'.", level: .error)
+            onDismiss?(false, false)
+            Task { @MainActor [weak self] in
+                await self?.loadRewardedAd(forKey: key)
+            }
+            return false
+        }
+
+        activeRewardedAd = ad
+        activeRewardedPresentingTrigger = key
+        activeRewardedDidEarnReward = false
+        activeRewardedOnReward = onReward
+        activeRewardedCompletion = onDismiss
+        isShowingAd = true
+
+        let presentAd: (UIViewController) -> Void = { vc in
+            ad.present(from: vc) { [weak self] in
+                guard let self else { return }
+                self.activeRewardedDidEarnReward = true
+                let amount = ad.rewardAmount
+                self.grantReward(amount: amount, forKey: key, callback: onReward)
+            }
+        }
+
+        if hostVC.isBeingDismissed || hostVC.presentedViewController?.isBeingDismissed == true {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+                guard let self else { return }
+                guard let freshTop = self.resolveTopViewController() else {
+                    self.isShowingAd = false
+                    let cb = self.activeRewardedCompletion
+                    self.activeRewardedAd = nil
+                    self.activeRewardedPresentingTrigger = nil
+                    self.activeRewardedDidEarnReward = false
+                    self.activeRewardedOnReward = nil
+                    self.activeRewardedCompletion = nil
+                    cb?(false, false)
+                    return
+                }
+                presentAd(freshTop)
+            }
+            return true
+        }
+
+        presentAd(hostVC)
         return true
+    }
+
+    private func grantReward(amount: Int, forKey key: String, callback: ((Int) -> Void)?) {
+        GraceLogger.ads("Rewarded ad granted reward (\(amount)) for '\(key)'.", level: .info)
+        if let limitKey = rewardedCreditTargets[key] {
+            bonusStore.addCredits(amount, for: limitKey)
+        }
+        if rewardedPassDurations[key] != nil || rewardedCreditTargets[key] == nil {
+            timedPassStore.grantPass(duration: passDuration(forKey: key), for: key)
+        }
+        callback?(amount)
+    }
+
+    /// Orchestrates user-requested rewarded ad unlock via `UXFlowOrchestrator`:
+    /// records demand tap, loads JIT with timeout if uncached, presents cleanly via `UXAction.rewardedAd`,
+    /// grants the per-trigger timed pass on earned reward, and runs `onUnlocked` after dismissal settles.
+    public func watchRewardedAd<T: RawRepresentable>(
+        for trigger: T,
+        timeoutSeconds: TimeInterval = 8.0,
+        onUnlocked: @escaping @MainActor () -> Void
+    ) async where T.RawValue == String {
+        guard !isShowingAd, !isRewardedAdLoading else { return }
+
+        let key = trigger.rawValue
+        timedPassStore.recordDemandTap(for: key)
+
+        if pacing.isProUser() || timedPassStore.hasActivePass(for: key) {
+            timedPassStore.recordDemandUnlocked(for: key)
+            onUnlocked()
+            return
+        }
+
+        // Explicit rewarded ad requests must override any stale paywall suppression left by prior interstitial flows.
+        pacing.setFlowPaywallSuppressed(false)
+
+        #if DEBUG
+        let isMockMode = ProcessInfo.processInfo.arguments.contains("-MockAdPresentation")
+            || UniversalAdCoordinator.isMockPresentationEnabled
+        #else
+        let isMockMode = false
+        #endif
+
+        if !isMockMode && !isRewardedAdReady(forKey: key) {
+            isRewardedAdLoading = true
+            let loaded = await loadRewardedAdWithTimeout(forKey: key, timeoutSeconds: timeoutSeconds)
+            isRewardedAdLoading = false
+
+            guard loaded && isRewardedAdReady(forKey: key) else {
+                timedPassStore.recordDemandUnavailable(for: key)
+                unavailableRewardedTrigger = key
+                return
+            }
+        }
+
+        var wasPresented = false
+        var earnedReward = false
+
+        let action = UXAction.rewardedAd(
+            trigger: trigger,
+            coordinator: self
+        ) { presented, didEarn in
+            wasPresented = presented
+            earnedReward = didEarn
+        }
+
+        UXFlowOrchestrator.shared.requestAction(action) { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if earnedReward {
+                    self.timedPassStore.recordDemandUnlocked(for: key)
+                    onUnlocked()
+                } else if !wasPresented {
+                    self.timedPassStore.recordDemandUnavailable(for: key)
+                    self.unavailableRewardedTrigger = key
+                }
+            }
+        }
     }
 }
 
@@ -688,6 +1072,47 @@ extension UXAction {
         coordinator: UniversalAdCoordinator = .shared
     ) -> UXAction where T.RawValue == String {
         universalAd(id: id, trigger: trigger.rawValue, tags: tags, coordinator: coordinator)
+    }
+
+    /// Creates a `.critical`-priority rewarded ad action integrated with `UXFlowOrchestrator`,
+    /// waiting for full-screen dismissal before completing the orchestrator slot.
+    @MainActor
+    public static func rewardedAd(
+        id: UXActionID = .rewardedAd,
+        trigger: String,
+        tags: Set<UXTag> = [.rewardedAd],
+        coordinator: UniversalAdCoordinator = .shared,
+        onDismissed: (@MainActor (_ presented: Bool, _ earnedReward: Bool) -> Void)? = nil
+    ) -> UXAction {
+        UXAction(
+            id: id,
+            priority: .critical,
+            kind: .customAsync,
+            tags: tags
+        ) { completion in
+            coordinator.presentRewardedAd(forKey: trigger) { presented, earnedReward in
+                onDismissed?(presented, earnedReward)
+                completion(presented ? .completed : .skipped)
+            }
+        }
+    }
+
+    /// Type-safe enum overload for `UXAction.rewardedAd`.
+    @MainActor
+    public static func rewardedAd<T: RawRepresentable>(
+        id: UXActionID = .rewardedAd,
+        trigger: T,
+        tags: Set<UXTag> = [.rewardedAd],
+        coordinator: UniversalAdCoordinator = .shared,
+        onDismissed: (@MainActor (_ presented: Bool, _ earnedReward: Bool) -> Void)? = nil
+    ) -> UXAction where T.RawValue == String {
+        rewardedAd(
+            id: id,
+            trigger: trigger.rawValue,
+            tags: tags,
+            coordinator: coordinator,
+            onDismissed: onDismissed
+        )
     }
 }
 

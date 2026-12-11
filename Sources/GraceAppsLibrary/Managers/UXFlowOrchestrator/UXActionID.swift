@@ -48,6 +48,9 @@ public struct UXActionID: RawRepresentable, Hashable, Sendable, ExpressibleByStr
 
     /// Celebration presentation action (alias of milestoneSheet).
     public static let celebration: UXActionID    = "milestone_sheet"
+
+    /// User-requested rewarded advertisement presentation action.
+    public static let rewardedAd: UXActionID     = "rewarded_ad"
 }
 
 // MARK: - String Comparison Helpers

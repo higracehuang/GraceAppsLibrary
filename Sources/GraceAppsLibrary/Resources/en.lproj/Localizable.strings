@@ -181,3 +181,20 @@
 "export.error.message" = "Unable to generate the export file. Please try again.";
 "export.error.ok" = "OK";
 "export.pdf.footer_format" = "Page %d • Exported with %@ on %@";
+
+/* Rewarded Ads & Timed Passes (TimedPassStore & RewardedUnlockPrompt) */
+"rewarded_unlock.default_title" = "Feature Locked";
+"rewarded_unlock.default_message" = "Watch a short video ad for 24-hour access, or upgrade to Pro for lifetime access.";
+"rewarded_unlock.watch_ad_button" = "Watch Short Ad (24h Access)";
+"rewarded_unlock.pro_button" = "Unlock Forever with Pro";
+"rewarded_unlock.cancel_button" = "Not Now";
+"rewarded_unlock.loading" = "Loading Ad...";
+"rewarded_unlock.unavailable_title" = "No Ad Available Right Now";
+"rewarded_unlock.unavailable_message" = "We couldn't load a video ad right now. You can try again in a moment or unlock forever with Pro.";
+"rewarded_unlock.unavailable_retry" = "Try Again";
+"rewarded_unlock.unavailable_ok" = "OK";
+"rewarded_unlock.pass_active" = "24h Pass Active";
+"rewarded_unlock.upgrade_short" = "Upgrade";
+"rewarded_unlock.remaining_hours_format" = "%dh left";
+"rewarded_unlock.remaining_minutes_format" = "%dm left";
+

@@ -181,3 +181,20 @@
 "export.error.message" = "Impossible de générer le fichier d’exportation. Veuillez réessayer.";
 "export.error.ok" = "OK";
 "export.pdf.footer_format" = "Page %d • Exporté avec %@ le %@";
+
+/* Rewarded Ads & Timed Passes (TimedPassStore & RewardedUnlockPrompt) */
+"rewarded_unlock.default_title" = "Fonctionnalité verrouillée";
+"rewarded_unlock.default_message" = "Regardez une courte vidéo publicitaire pour un accès de 24 h, ou passez à Pro pour un accès à vie.";
+"rewarded_unlock.watch_ad_button" = "Regarder une courte pub (Accès 24 h)";
+"rewarded_unlock.pro_button" = "Débloquer à vie avec Pro";
+"rewarded_unlock.cancel_button" = "Plus tard";
+"rewarded_unlock.loading" = "Chargement de la publicité...";
+"rewarded_unlock.unavailable_title" = "Aucune publicité disponible";
+"rewarded_unlock.unavailable_message" = "Impossible de charger une vidéo publicitaire pour le moment. Réessayez plus tard ou passez à Pro.";
+"rewarded_unlock.unavailable_retry" = "Réessayer";
+"rewarded_unlock.unavailable_ok" = "OK";
+"rewarded_unlock.pass_active" = "Pass 24 h actif";
+"rewarded_unlock.upgrade_short" = "Mettre à niveau";
+"rewarded_unlock.remaining_hours_format" = "%d h rest.";
+"rewarded_unlock.remaining_minutes_format" = "%d min rest.";
+

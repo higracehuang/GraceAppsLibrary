@@ -37,6 +37,9 @@ public struct UXTag: Hashable, Sendable, ExpressibleByStringLiteral, CustomStrin
     /// App Store rating and review request prompt.
     public static let review: UXTag      = "review"
     
-    /// Full-screen interstitial or rewarded monetization advertisement.
+    /// Full-screen interstitial monetization advertisement.
     public static let ad: UXTag          = "ad"
+
+    /// User-requested rewarded monetization advertisement.
+    public static let rewardedAd: UXTag  = "rewarded_ad"
 }
