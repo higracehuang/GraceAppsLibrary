@@ -209,10 +209,11 @@ private func validateLegacyAPIBypasses(in swiftFiles: [URL], targetName: String)
     ]
 
     let eagerAdPreloadRules: [(needle: String, message: String)] = [
-        ("preloadAll(", "Remove preloadAll(...); call preloadJIT(for:) when entering an ad-eligible flow to avoid wasted AdMob requests."),
-        ("preloadAllRewardedIfNeeded(", "Remove preloadAllRewardedIfNeeded(); rewarded ads load on-demand via watchRewardedAd(for:) to preserve AdMob show rate."),
-        ("refreshAllRegisteredTriggers(", "Remove refreshAllRegisteredTriggers(); preload ads just-in-time via preloadJIT(for:) when entering a flow."),
-        (".loadAd()", "Remove legacy loadAd(); call preloadJIT(for:) when entering an ad-eligible flow.")
+        ("preloadAll(", "Remove preloadAll(...); use UniversalAdCoordinator.shared.preloadPoint(_:when:) or UXFlowOrchestrator completion/delayed flows."),
+        ("preloadAllRewardedIfNeeded(", "Remove preloadAllRewardedIfNeeded(); rewarded ads load on-demand via watchRewardedAd(for:onUnlocked:)."),
+        ("refreshAllRegisteredTriggers(", "Remove refreshAllRegisteredTriggers(); use UniversalAdCoordinator.shared.preloadPoint(_:when:) when entering a flow."),
+        (".loadAd()", "Remove legacy loadAd(); use UniversalAdCoordinator.shared.preloadPoint(_:when:)."),
+        ("preloadJIT(", "preloadJIT is internal; use UniversalAdCoordinator.shared.preloadPoint(_:when:) or UXFlowOrchestrator completion/delayed flows.")
     ]
 
     let isWatchTarget = targetName.localizedCaseInsensitiveContains("watch") || swiftFiles.contains { url in
@@ -225,6 +226,9 @@ private func validateLegacyAPIBypasses(in swiftFiles: [URL], targetName: String)
     var firstLimitsConfigureFile: URL? = nil
     var firstLimitUsageFile: URL? = nil
     var hasAdCoordinatorConfigure = false
+    var firstAdConfigureFile: URL? = nil
+    var hasAdDisplayPoint = false
+    var hasAdPreloadMechanism = false
     var firstAdMobFile: URL? = nil
     var hasScopedUXFlow = false
     var firstUXFlowCallerFile: URL? = nil
@@ -261,12 +265,18 @@ private func validateLegacyAPIBypasses(in swiftFiles: [URL], targetName: String)
         let stripped = stripComments(from: contents)
         if !isWatchTarget && !isTestTarget,
            stripped.range(
-               of: #"(?:onChange\s*\(\s*of:\s*scenePhase\s*\)|didBecomeActiveNotification|willEnterForegroundNotification)[\s\S]{0,600}?(?:preloadJIT|loadRewardedAd)\s*\("#,
+               of: #"(?:onChange\s*\(\s*of:\s*scenePhase\s*\)|didBecomeActiveNotification|willEnterForegroundNotification|\.onAppear\s*\{|\.task\s*\{|didFinishLaunchingWithOptions[\s\S]{0,600}?\binit\s*\(\s*\))[\s\S]{0,600}?(?:preloadPoint|preloadJIT|loadRewardedAd)\s*\("#,
                options: .regularExpression
            ) != nil {
             Diagnostics.error(
-                "\(fileURL.path):1: Do not preload ads on app foreground/scenePhase changes; call preloadJIT(for:) when entering an ad-eligible flow."
+                "\(fileURL.path):1: Do not preload ads in app launch, foreground, scenePhase, .onAppear, or .task; place preloadPoint(_:when:) at a user-committed action or use requestCompletionFlow / requestActions(_:after:)."
             )
+        }
+        if stripped.contains("UXAction.adPoint(") || stripped.contains(".adPoint(") || stripped.contains("UXAction.universalAd(") || stripped.contains(".universalAd(") {
+            hasAdDisplayPoint = true
+        }
+        if stripped.contains("preloadPoint(") || stripped.contains("requestCompletionFlow(") || stripped.range(of: #"requestActions\s*\([^)]*after\s*:"#, options: .regularExpression) != nil {
+            hasAdPreloadMechanism = true
         }
         if stripped.contains("UniversalPurchaseCoordinator.shared.configure(") {
             hasPurchaseCoordinatorConfigure = true
@@ -285,6 +295,9 @@ private func validateLegacyAPIBypasses(in swiftFiles: [URL], targetName: String)
         }
         if stripped.contains("UniversalAdCoordinator.shared.configure(") {
             hasAdCoordinatorConfigure = true
+            if firstAdConfigureFile == nil {
+                firstAdConfigureFile = fileURL
+            }
         }
         if firstAdMobFile == nil, stripped.contains("import GraceAppsLibraryAdMob") {
             firstAdMobFile = fileURL
@@ -379,6 +392,19 @@ private func validateLegacyAPIBypasses(in swiftFiles: [URL], targetName: String)
         Diagnostics.error(
             "\(targetFile.path):1: GraceAppsLibraryAdMob is used, but UniversalAdCoordinator.shared.configure(...) is not called at launch."
         )
+    }
+
+    if !isWatchTarget && !isTestTarget, let configFile = firstAdConfigureFile {
+        if !hasAdDisplayPoint {
+            Diagnostics.error(
+                "\(configFile.path):1: UniversalAdCoordinator.shared.configure(...) is called, but no display point (UXAction.adPoint(_:)) was found."
+            )
+        }
+        if !hasAdPreloadMechanism {
+            Diagnostics.error(
+                "\(configFile.path):1: UniversalAdCoordinator.shared.configure(...) is called, but no preload point (preloadPoint(_:when:), requestCompletionFlow, or requestActions(_:after:)) was found."
+            )
+        }
     }
 
     if let callerFile = firstUXFlowCallerFile, !hasScopedUXFlow {

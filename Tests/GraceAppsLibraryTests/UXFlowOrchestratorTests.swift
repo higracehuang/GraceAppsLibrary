@@ -749,4 +749,48 @@ final class UXFlowOrchestratorTests: XCTestCase {
         XCTAssertFalse(orchestrator.isHostMounted)
         XCTAssertNil(orchestrator.activeHostId)
     }
+
+    func testRequestActionsAfterDelayTriggersOnRequestImmediatelyAndPresentsAfterDelay() {
+        let orchestrator = UXFlowOrchestrator.shared
+        var preloaded = false
+        var presented = false
+
+        let adAction = UXAction.ad(
+            onPreload: { preloaded = true },
+            present: { completion in
+                presented = true
+                completion(true)
+            }
+        )
+
+        let exp = expectation(description: "Delayed action presents after delay")
+        orchestrator.requestActions([adAction], after: 0.05) {
+            exp.fulfill()
+        }
+
+        XCTAssertTrue(preloaded, "onRequest preload hook must fire immediately before the delay.")
+        XCTAssertFalse(presented, "Presentation must wait until the delay elapses.")
+
+        wait(for: [exp], timeout: 1.0)
+        XCTAssertTrue(presented)
+    }
+
+    func testRequestCompletionFlowPreloadsAdOnlyWhenReviewIsNotEligible() {
+        let orchestrator = UXFlowOrchestrator.shared
+        let milestone = UXAction.milestone(id: UXActionID("quiz_result")) { EmptyView() }
+
+        var preloadWhenNoReview = false
+        let adNoReview = UXAction.ad(onPreload: { preloadWhenNoReview = true }) { $0(false) }
+        orchestrator.requestCompletionFlow(milestoneSheet: milestone, reviewAction: nil, adAction: adNoReview)
+        XCTAssertTrue(preloadWhenNoReview, "Ad preload hook must fire when no review action is eligible.")
+
+        orchestrator.cancelFlowAndDismiss()
+        orchestrator.resetFlowState()
+
+        var preloadWithReview = false
+        let eligibleReview = UXAction(id: .ratingPrompt, priority: .review, kind: .systemDialog, tags: [.review]) { $0(.completed) }
+        let adWithReview = UXAction.ad(onPreload: { preloadWithReview = true }) { $0(false) }
+        orchestrator.requestCompletionFlow(milestoneSheet: milestone, reviewAction: eligibleReview, adAction: adWithReview)
+        XCTAssertFalse(preloadWithReview, "Ad preload hook must be skipped when an eligible review action will suppress it.")
+    }
 }

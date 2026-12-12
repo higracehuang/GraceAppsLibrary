@@ -69,8 +69,13 @@ public final class AdPacingEngine: ObservableObject {
     /// - Parameters:
     ///   - trigger: The trigger identifier (e.g. "after_quiz").
     ///   - isCacheValid: Whether an existing, unexpired ad is already in memory.
+    ///   - respectFirstRunExemption: When `true`, skips preloading on the user's first-run exemption.
     /// - Returns: `true` if a network request should be sent; `false` to avoid wasting ad requests.
-    public func canPreloadAd(for trigger: String, isCacheValid: Bool) -> Bool {
+    public func canPreloadAd(
+        for trigger: String,
+        isCacheValid: Bool,
+        respectFirstRunExemption: Bool = false
+    ) -> Bool {
         if isProUser() {
             GraceLogger.ads("Preload skipped for '\(trigger)': User is Pro.", level: .info)
             return false
@@ -78,6 +83,14 @@ public final class AdPacingEngine: ObservableObject {
         
         if isFlowPaywallSuppressed {
             GraceLogger.ads("Preload skipped for '\(trigger)': Flow has paywall active.", level: .info)
+            return false
+        }
+
+        if respectFirstRunExemption &&
+           config.isFirstRunExempt &&
+           !ProcessInfo.processInfo.arguments.contains("-MockAdPresentation") &&
+           !UserDefaults.standard.bool(forKey: StorageKeys.hasCompletedFirstRunAdExemptionKey) {
+            GraceLogger.ads("Preload skipped for '\(trigger)': First-run onboarding exemption active.", level: .info)
             return false
         }
         

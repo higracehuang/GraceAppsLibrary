@@ -72,6 +72,20 @@ final class AdPacingEngineTests: XCTestCase {
             "Preload must be skipped when triggerCooldown has >15s remaining."
         )
     }
+
+    func testPreloadRespectsFirstRunExemptionWhenFlagged() {
+        let engine = AdPacingEngine.shared
+        engine.config.isFirstRunExempt = true
+
+        XCTAssertFalse(
+            engine.canPreloadAd(for: "after_quiz", isCacheValid: false, respectFirstRunExemption: true),
+            "First-run exemption must block preloadPoint on fresh install."
+        )
+        XCTAssertTrue(
+            engine.canPreloadAd(for: "after_quiz", isCacheValid: false, respectFirstRunExemption: false),
+            "Backwards-compatible default must remain true when respectFirstRunExemption is false."
+        )
+    }
     
     // MARK: - Presentation Gatekeeper Tests
     

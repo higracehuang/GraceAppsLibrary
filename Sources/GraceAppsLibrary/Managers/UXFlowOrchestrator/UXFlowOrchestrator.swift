@@ -376,6 +376,23 @@ public final class UXFlowOrchestrator: ObservableObject {
 // MARK: - Completion Flow Orchestration
 
 extension UXFlowOrchestrator {
+    /// Requests actions after a settling delay (e.g. celebration toast/confetti),
+    /// immediately invoking any `onRequest` preload hooks (such as `.adPoint` JIT preloading) before waiting.
+    public func requestActions(
+        _ actions: [UXAction],
+        after delay: TimeInterval,
+        onFlowComplete: (() -> Void)? = nil
+    ) {
+        var seenRequestIDs = Set<UXActionID>()
+        for action in actions where seenRequestIDs.insert(action.id).inserted {
+            action.onRequest?()
+        }
+        let clampedDelay = max(0.0, delay)
+        DispatchQueue.main.asyncAfter(deadline: .now() + clampedDelay) { [weak self] in
+            self?.triggerFlow(actions: actions, onFlowComplete: onFlowComplete)
+        }
+    }
+
     /// Requests a structured activity completion flow combining celebration/milestone,
     /// review prompt, and ad actions in accordance with priority policy.
     public func requestCompletionFlow(
@@ -385,10 +402,14 @@ extension UXFlowOrchestrator {
         onFlowComplete: (() -> Void)? = nil
     ) {
         var actions: [UXAction] = [milestoneSheet]
+        let reviewEligible = reviewAction.map { evaluateEligibility(for: $0) } ?? false
         if let reviewAction = reviewAction {
             actions.append(reviewAction)
         }
-        if let adAction = adAction {
+        if var adAction = adAction {
+            if reviewEligible {
+                adAction.onRequest = nil
+            }
             actions.append(adAction)
         }
         requestActions(actions, onFlowComplete: onFlowComplete)

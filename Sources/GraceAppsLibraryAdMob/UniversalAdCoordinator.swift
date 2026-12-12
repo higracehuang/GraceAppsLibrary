@@ -271,15 +271,19 @@ public final class UniversalAdCoordinator: NSObject, FullScreenContentDelegate, 
 
     // MARK: - JIT Preloading (Zero Wasted Requests)
 
-    /// Evaluates `AdPacingEngine` gatekeepers and preloads an ad JIT only if eligible.
-    public func preloadJIT(for trigger: String = "default") async {
+    /// Evaluates `AdPacingEngine` gatekeepers and preloads an ad JIT only if eligible. Internal to GAL.
+    internal func preloadJIT(for trigger: String = "default", respectFirstRunExemption: Bool = false) async {
         if !trigger.isEmpty {
             registeredTriggers.insert(trigger)
         }
         cleanExpiredAds()
 
         let fresh = isAdReady(for: trigger)
-        guard pacing.canPreloadAd(for: trigger, isCacheValid: fresh) else {
+        guard pacing.canPreloadAd(
+            for: trigger,
+            isCacheValid: fresh,
+            respectFirstRunExemption: respectFirstRunExemption
+        ) else {
             return
         }
 
@@ -316,9 +320,8 @@ public final class UniversalAdCoordinator: NSObject, FullScreenContentDelegate, 
         }
     }
 
-    /// Registers all declared triggers of an enum conforming to `CaseIterable & RawRepresentable` for JIT preloading.
-    /// Does not fire eager network requests at launch; call `preloadJIT(for:)` when entering an ad-eligible flow.
-    public func preloadAll<T: CaseIterable & RawRepresentable>(triggers: T.Type) where T.RawValue == String {
+    /// Registers all declared triggers of an enum conforming to `CaseIterable & RawRepresentable` for JIT preloading. Internal to GAL.
+    internal func preloadAll<T: CaseIterable & RawRepresentable>(triggers: T.Type) where T.RawValue == String {
         for trigger in triggers.allCases {
             if !trigger.rawValue.isEmpty {
                 registeredTriggers.insert(trigger.rawValue)
@@ -327,8 +330,8 @@ public final class UniversalAdCoordinator: NSObject, FullScreenContentDelegate, 
         GraceLogger.ads("Registered \(triggers.allCases.count) triggers for JIT preloading.", level: .info)
     }
 
-    /// Evicts any expired ads (older than 50-minute TTL) and preloads all registered interstitial triggers that are missing or expired.
-    public func refreshAllRegisteredTriggers() async {
+    /// Evicts any expired ads (older than 50-minute TTL) and preloads all registered interstitial triggers that are missing or expired. Internal to GAL.
+    internal func refreshAllRegisteredTriggers() async {
         cleanExpiredAds()
         let triggersToRefresh: Set<String>
         if !registeredTriggers.isEmpty {
@@ -344,8 +347,8 @@ public final class UniversalAdCoordinator: NSObject, FullScreenContentDelegate, 
         }
     }
 
-    /// Legacy load method for backwards compatibility.
-    public func loadAd() {
+    /// Legacy load method for backwards compatibility. Internal to GAL.
+    internal func loadAd() {
         Task {
             await preloadJIT(for: "default")
         }
@@ -593,13 +596,25 @@ public final class UniversalAdCoordinator: NSObject, FullScreenContentDelegate, 
 // MARK: - Generic RawRepresentable (Enum) Overloads
 
 extension UniversalAdCoordinator {
-    /// Preloads an interstitial ad Just-In-Time using any String-backed enum trigger.
-    public func preloadJIT<T: RawRepresentable>(for trigger: T) async where T.RawValue == String {
+    /// Marks the latest optimal point in a flow to preload an interstitial ad.
+    /// All pacing, Pro, paywall, first-run, cooldown, session cap, and cache TTL checks are handled by GAL.
+    public func preloadPoint<T: RawRepresentable>(
+        _ trigger: T,
+        when condition: Bool = true
+    ) where T.RawValue == String {
+        guard condition else { return }
+        Task {
+            await preloadJIT(for: trigger.rawValue, respectFirstRunExemption: true)
+        }
+    }
+
+    /// Preloads an interstitial ad Just-In-Time using any String-backed enum trigger. Internal to GAL.
+    internal func preloadJIT<T: RawRepresentable>(for trigger: T) async where T.RawValue == String {
         await preloadJIT(for: trigger.rawValue)
     }
 
-    /// Fire-and-forget convenience overload for preloading an interstitial ad Just-In-Time using any String-backed enum trigger.
-    public func preloadJIT<T: RawRepresentable>(trigger: T) where T.RawValue == String {
+    /// Fire-and-forget convenience overload for preloading an interstitial ad Just-In-Time using any String-backed enum trigger. Internal to GAL.
+    internal func preloadJIT<T: RawRepresentable>(trigger: T) where T.RawValue == String {
         Task {
             await preloadJIT(for: trigger.rawValue)
         }
@@ -740,19 +755,19 @@ extension UniversalAdCoordinator {
         isRewardedAdReady(forKey: trigger.rawValue)
     }
 
-    /// No-op retained for backwards compatibility.
-    /// Rewarded ads now load on-demand via `watchRewardedAd` or `loadRewardedAd(for:)` to avoid wasted ad requests.
-    public func preloadAllRewardedIfNeeded() {
+    /// No-op retained for backwards compatibility. Internal to GAL.
+    /// Rewarded ads now load on-demand via `watchRewardedAd`.
+    internal func preloadAllRewardedIfNeeded() {
         GraceLogger.ads("preloadAllRewardedIfNeeded skipped: rewarded ads load on-demand to preserve show rate.", level: .info)
     }
 
-    /// Preloads a rewarded ad for the given enum trigger if the user is not Pro.
-    public func loadRewardedAd<T: RawRepresentable>(for trigger: T) async where T.RawValue == String {
+    /// Preloads a rewarded ad for the given enum trigger if the user is not Pro. Internal to GAL.
+    internal func loadRewardedAd<T: RawRepresentable>(for trigger: T) async where T.RawValue == String {
         await loadRewardedAd(forKey: trigger.rawValue)
     }
 
-    /// Preloads a rewarded ad for the given string key if eligible and not already cached or in-flight.
-    public func loadRewardedAd(forKey key: String) async {
+    /// Preloads a rewarded ad for the given string key if eligible and not already cached or in-flight. Internal to GAL.
+    internal func loadRewardedAd(forKey key: String) async {
         cleanExpiredAds()
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-MockAdUnavailable")
@@ -1040,6 +1055,28 @@ extension UniversalAdCoordinator {
 // MARK: - UXAction Integration
 
 extension UXAction {
+    /// Labels a display point for an interstitial ad using any String-backed enum trigger.
+    /// Automatically wires JIT preloading for `requestCompletionFlow` and `requestActions(_:after:)`.
+    @MainActor
+    public static func adPoint<T: RawRepresentable>(
+        _ trigger: T,
+        id: UXActionID = .interstitialAd,
+        tags: Set<UXTag> = [.ad],
+        coordinator: UniversalAdCoordinator = .shared
+    ) -> UXAction where T.RawValue == String {
+        UXAction.ad(
+            id: id,
+            tags: tags,
+            onPreload: {
+                coordinator.preloadPoint(trigger)
+            }
+        ) { completion in
+            coordinator.present(for: trigger.rawValue) { wasPresented in
+                completion(wasPresented)
+            }
+        }
+    }
+
     /// Creates a UXAction configured to present an interstitial ad through `UniversalAdCoordinator`.
     @MainActor
     public static func universalAd(
@@ -1048,7 +1085,15 @@ extension UXAction {
         tags: Set<UXTag> = [.ad],
         coordinator: UniversalAdCoordinator = .shared
     ) -> UXAction {
-        UXAction.ad(id: id, tags: tags) { completion in
+        UXAction.ad(
+            id: id,
+            tags: tags,
+            onPreload: {
+                Task {
+                    await coordinator.preloadJIT(for: trigger, respectFirstRunExemption: true)
+                }
+            }
+        ) { completion in
             coordinator.present(for: trigger) { wasPresented in
                 completion(wasPresented)
             }

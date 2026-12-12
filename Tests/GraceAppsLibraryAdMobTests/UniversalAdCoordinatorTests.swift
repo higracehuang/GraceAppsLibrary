@@ -816,6 +816,60 @@ final class UniversalAdCoordinatorTests: XCTestCase {
         XCTAssertEqual(loadCount, 1)
     }
 
+    func testPreloadPointRespectsConditionAndFirstRunExemption() async {
+        let coordinator = UniversalAdCoordinator.shared
+        coordinator.pacing.isProUser = { false }
+        coordinator.register(adUnitID: "ca-app-pub-point", for: "quiz_completion")
+
+        var loadCount = 0
+        coordinator.adLoader = { _ in
+            loadCount += 1
+            return MockUniversalPresentableAd()
+        }
+
+        // 1. Condition false -> does not load
+        coordinator.preloadPoint(TestTrigger.quizCompletion, when: false)
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(loadCount, 0)
+
+        // 2. First-run exemption active -> does not load
+        coordinator.pacing.config.isFirstRunExempt = true
+        UserDefaults.standard.removeObject(forKey: "GraceAppsLibrary_AdPacing_FirstRunExempt")
+        coordinator.preloadPoint(TestTrigger.quizCompletion)
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(loadCount, 0)
+
+        // 3. First-run exemption cleared & condition true -> loads
+        coordinator.pacing.config.isFirstRunExempt = false
+        coordinator.preloadPoint(TestTrigger.quizCompletion)
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(loadCount, 1)
+        XCTAssertTrue(coordinator.isAdReady(for: TestTrigger.quizCompletion))
+    }
+
+    func testUXActionAdPointWiresPreloadAndPresentation() async {
+        let coordinator = UniversalAdCoordinator.shared
+        coordinator.pacing.isProUser = { false }
+        coordinator.pacing.config.isFirstRunExempt = false
+        coordinator.register(adUnitID: "ca-app-pub-adpoint", for: "quiz_completion")
+        coordinator.topViewControllerResolver = { MockPresentingViewController() }
+
+        let mockAd = MockUniversalPresentableAd()
+        let loadExp = expectation(description: "adPoint preloads immediately")
+        coordinator.adLoader = { _ in
+            loadExp.fulfill()
+            return mockAd
+        }
+
+        let action = UXAction.adPoint(TestTrigger.quizCompletion, coordinator: coordinator)
+        let exp = expectation(description: "adPoint delayed flow completes")
+        UXFlowOrchestrator.shared.requestActions([action], after: 0.05) {
+            exp.fulfill()
+        }
+        await fulfillment(of: [loadExp, exp], timeout: 1.5)
+        XCTAssertTrue(mockAd.presentCalled)
+    }
+
     func testWatchRewardedAdEarlyDismissDoesNotGrantPass() async {
         let coordinator = UniversalAdCoordinator.shared
         coordinator.pacing.isProUser = { false }

@@ -357,9 +357,10 @@ extension UXAction {
     public static func ad(
         id: UXActionID = .interstitialAd,
         tags: Set<UXTag> = [.ad],
+        onPreload: (@MainActor () -> Void)? = nil,
         present: @MainActor @escaping (@MainActor @escaping (_ wasPresented: Bool) -> Void) -> Void
     ) -> UXAction {
-        UXAction(
+        var action = UXAction(
             id: id,
             priority: .ad,
             kind: .customAsync,
@@ -369,6 +370,8 @@ extension UXAction {
                 completion(wasPresented ? .completed : .skipped)
             }
         }
+        action.onRequest = onPreload
+        return action
     }
 
     /// Convenience overload supporting `actionId:` label.
@@ -376,8 +379,9 @@ extension UXAction {
     public static func ad(
         actionId: UXActionID,
         tags: Set<UXTag> = [.ad],
+        onPreload: (@MainActor () -> Void)? = nil,
         present: @MainActor @escaping (@MainActor @escaping (_ wasPresented: Bool) -> Void) -> Void
     ) -> UXAction {
-        ad(id: actionId, tags: tags, present: present)
+        ad(id: actionId, tags: tags, onPreload: onPreload, present: present)
     }
 }
