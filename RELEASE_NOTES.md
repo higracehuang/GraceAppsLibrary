@@ -92,8 +92,4 @@ Marked all 4 requestDirectReviewIfEligible overloads internal in ReviewPromptMan
 - Debug Menu: New universal debug menu, debug link, and developer section for settings screens.
 - UX Flow: New UX moments template, and a validator that checks UI test coverage of UX moments.
 - Fastlane: Centralized Fastfile for cross-app automation.
-## 1.39.1 — Nov 13, 2026
-
-- UX Flow: Action IDs are strongly typed now (UXActionID).
-- Screenshots: Better detection of when a screenshot is ready to capture.
-<!-- gal-notes-sha: 17504156fd9ee56b56971f5b428b5a3021e6aee3 -->
+<!-- gal-notes-sha: aaa59a0c717b454bbe39f55d9d07aa5de10e61f1 -->
