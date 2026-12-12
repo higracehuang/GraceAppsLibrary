@@ -180,3 +180,9 @@ If your app does not use analytics (e.g. ChartyBee), no action is required—tel
    * Respect `@Environment(\.accessibilityReduceMotion)`.
 4. **Test Coverage:**
    * Write unit tests covering all coordinator steps, preference persistence, decision branches (saved vs skipped), completion flags, and telemetry event firing.
+
+---
+
+## References
+
+- ScreensDesign: screen-by-screen onboarding, paywall, and core-flow walkthroughs. Example: [Localize - Farmers Market](https://screensdesign.com/apps/localize-farmers-market/). Borrow: personalization questions first, value proof with real numbers, permission priming before the system prompt, social proof before paywall. Do not copy: early tracking prompt, rating prompt before value is proven, or a long funnel with referral-code friction.
