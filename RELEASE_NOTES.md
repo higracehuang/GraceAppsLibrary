@@ -3,6 +3,16 @@
 Release notes for GraceAppsLibrary, newest first. One section per release,
 each change listed with the feature name first.
 
+## 1.44.2 — Dec 12, 2026
+
+- AdMob: Ads now preload just in time instead of eagerly at launch, on foreground, or after dismissal, and rewarded ads load on demand, to improve show rate and avoid wasted requests; preloads also respect the safety debounce, trigger cooldown, and first-run exemption.
+- AdMob: New declarative `preloadPoint(_:when:)` and `UXAction.adPoint` APIs, with `requestActions(_:after:)` firing preload hooks before its delay and completion flows skipping ad preload when a review prompt is eligible.
+- Validator: `GALValidatorPlugin` now rejects eager ad preload calls and preloads in launch, foreground, scenePhase, `.onAppear`, or `.task`, and requires a display point and a preload mechanism when `UniversalAdCoordinator` is configured.
+
+### Migration
+
+`preloadJIT`, `preloadAll`, `refreshAllRegisteredTriggers`, `loadAd`, `preloadAllRewardedIfNeeded`, and `loadRewardedAd` in UniversalAdCoordinator.swift are internal now. Preload interstitials with `UniversalAdCoordinator.shared.preloadPoint(_:when:)` at a user-committed action, or use `UXAction.adPoint` with `requestCompletionFlow` / `requestActions(_:after:)`; load rewarded ads on demand via `watchRewardedAd(for:onUnlocked:)`.
+
 ## 1.44.0 — Dec 11, 2026
 
 - Export: Added shared CSV and PDF export helpers (`GraceCSVExporter`, `GracePDFDocumentRenderer`, `GraceExportFormatters`), table report rendering, `GraceExportView`, `GraceNavigationSheetContainer`, export sheet modifier, and settings link.
@@ -82,14 +92,4 @@ Marked all 4 requestDirectReviewIfEligible overloads internal in ReviewPromptMan
 - AdMob: Showing ads is internal now, so ads only present through the orchestrator.
 - Logger: New error-level convenience method in GraceLogger.
 - CI / Fastlane: Added reusable `sync-appstore.yml` GitHub Actions workflow for cross-app metadata and screenshot syncing.
-## 1.40.0 — Nov 18, 2026
-
-- AdMob: New GraceAppsLibraryAdMob product with a universal ad coordinator, just-in-time ad preload, and session reset.
-- RevenueCat: New GraceAppsLibraryRevenueCat product with a universal purchase coordinator and a debug section.
-- Paywall: New universal paywall sheet and view modifiers, and purchases are recorded in the pacing engine automatically.
-- Review Prompt: Two prompt styles, a 90-day cooldown, patch-version protection, and milestone-based prompts.
-- Subscription: New universal subscription section for settings screens, localized to the GAK standard.
-- Debug Menu: New universal debug menu, debug link, and developer section for settings screens.
-- UX Flow: New UX moments template, and a validator that checks UI test coverage of UX moments.
-- Fastlane: Centralized Fastfile for cross-app automation.
-<!-- gal-notes-sha: aaa59a0c717b454bbe39f55d9d07aa5de10e61f1 -->
+<!-- gal-notes-sha: 258d1350009b9462e91a4fa8a11ea2052dc2e1dd -->
