@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 @testable import GraceAppsLibrary
 
 final class GraceAppsLibraryTests: XCTestCase {
@@ -193,5 +194,23 @@ final class GraceAppsLibraryTests: XCTestCase {
         XCTAssertFalse(
             GraceLaunchFlags.isUnitTestingActive(arguments: ["app"], environment: [:])
         )
+    }
+
+    func testLocalizedStringKeyPlainAndInterpolated() {
+        let plain: LocalizedStringKey = "Settings"
+        XCTAssertEqual(plain.localized, "Settings")
+
+        let screenName = "My Row Counters"
+        let actionName = "Select Projects"
+        let count = 3
+        let interpolated: LocalizedStringKey = "On the \(screenName) screen, tap '\(actionName)' to delete \(count) items."
+        XCTAssertEqual(
+            interpolated.localized,
+            "On the My Row Counters screen, tap 'Select Projects' to delete 3 items."
+        )
+
+        let appNameKey: LocalizedStringKey = "Use {{APP_NAME}} on \(count) devices"
+        XCTAssertFalse(appNameKey.localizedWithAppName.contains("%lld"))
+        XCTAssertTrue(appNameKey.localizedWithAppName.contains("3"))
     }
 }
