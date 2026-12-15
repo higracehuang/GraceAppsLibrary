@@ -3,6 +3,10 @@
 Release notes for GraceAppsLibrary, newest first. One section per release,
 each change listed with the feature name first.
 
+## 1.44.3 — Dec 14, 2026
+
+- Localization: `LocalizedStringKey.localized` now formats interpolated arguments, including formatted values and nested localized keys, into the localized string instead of returning the raw format template.
+
 ## 1.44.2 — Dec 12, 2026
 
 - AdMob: Ads now preload just in time instead of eagerly at launch, on foreground, or after dismissal, and rewarded ads load on demand, to improve show rate and avoid wasted requests; preloads also respect the safety debounce, trigger cooldown, and first-run exemption.
@@ -84,12 +88,4 @@ Marked ReviewPromptManager.requestReviewIfEligible internal in ReviewPromptManag
 ### Migration
 
 Marked all 4 requestDirectReviewIfEligible overloads internal in ReviewPromptManager.swift, matching requestReviewIfNecessary, showAd, and graceReleaseNotes so client apps go through UXFlowOrchestrator + UXAction.ratingPrompt.
-## 1.40.1 — Nov 19, 2026
-
-- UX Flow: Release notes now run through the orchestrator, with a settled callback, priority queue re-sorting, and duplicate actions removed by ID.
-- Paywall: New UniversalPaywallPresenter and UXAction.paywall, so the paywall presents through the orchestrator.
-- Release Notes: Launch checks no longer re-run on tab switches, and the sheet dismisses before the paywall opens.
-- AdMob: Showing ads is internal now, so ads only present through the orchestrator.
-- Logger: New error-level convenience method in GraceLogger.
-- CI / Fastlane: Added reusable `sync-appstore.yml` GitHub Actions workflow for cross-app metadata and screenshot syncing.
-<!-- gal-notes-sha: 258d1350009b9462e91a4fa8a11ea2052dc2e1dd -->
+<!-- gal-notes-sha: 4ed94d7ff968f1ce1f15ea4be698eff7a33f4851 -->
