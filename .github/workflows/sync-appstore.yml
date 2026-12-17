@@ -46,7 +46,7 @@ jobs:
       - name: Set up Ruby & Fastlane
         uses: ruby/setup-ruby@v1
         with:
-          ruby-version: '3.3'
+          ruby-version: '3.4'
           bundler-cache: ${{ hashFiles('Gemfile.lock') != '' }}
 
       - name: Install Fastlane (if no Gemfile)
