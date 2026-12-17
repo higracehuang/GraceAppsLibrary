@@ -12,17 +12,20 @@ public struct CloudKitSyncSectionView: View {
     private let descriptionText: LocalizedStringKey?
     private let dataSyncedDescription: LocalizedStringKey?
     private let faqSections: [FAQSection]?
+    private let onClearAllData: (@MainActor @Sendable () async -> Void)?
 
     public init(
         subtitle: LocalizedStringKey? = nil,
         description: LocalizedStringKey? = nil,
         dataSyncedDescription: LocalizedStringKey? = nil,
-        faqSections: [FAQSection]? = nil
+        faqSections: [FAQSection]? = nil,
+        onClearAllData: (@MainActor @Sendable () async -> Void)? = nil
     ) {
         self.subtitle = subtitle
         self.descriptionText = description
         self.dataSyncedDescription = dataSyncedDescription
         self.faqSections = faqSections
+        self.onClearAllData = onClearAllData
     }
 
     public var body: some View {
@@ -31,7 +34,8 @@ public struct CloudKitSyncSectionView: View {
                 destination: iCloudSyncView(
                     description: descriptionText,
                     dataSyncedDescription: dataSyncedDescription,
-                    faqSections: faqSections
+                    faqSections: faqSections,
+                    onClearAllData: onClearAllData
                 )
             ) {
                 HStack(spacing: 12) {

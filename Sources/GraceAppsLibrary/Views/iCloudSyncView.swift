@@ -42,15 +42,22 @@ public struct iCloudSyncView: View {
     private let descriptionText: LocalizedStringKey?
     private let dataSyncedDescription: LocalizedStringKey?
     private let faqSections: [FAQSection]?
+    private let onClearAllData: (@MainActor @Sendable () async -> Void)?
+    #if DEBUG
+    @State private var showClearDataConfirm = false
+    @State private var isClearingData = false
+    #endif
 
     public init(
         description: LocalizedStringKey? = nil,
         dataSyncedDescription: LocalizedStringKey? = nil,
-        faqSections: [FAQSection]? = nil
+        faqSections: [FAQSection]? = nil,
+        onClearAllData: (@MainActor @Sendable () async -> Void)? = nil
     ) {
         self.descriptionText = description
         self.dataSyncedDescription = dataSyncedDescription
         self.faqSections = faqSections
+        self.onClearAllData = onClearAllData
     }
 
     public var body: some View {
@@ -233,11 +240,53 @@ public struct iCloudSyncView: View {
                     Text(LocalizedStringKey("icloud_sync.faq_footer"), bundle: .module)
                 }
             }
+
+            #if DEBUG
+            if let onClearAllData {
+                Section {
+                    Button(role: .destructive) {
+                        showClearDataConfirm = true
+                    } label: {
+                        HStack {
+                            Label("Clear All App Data", systemImage: "trash")
+                            if isClearingData {
+                                Spacer()
+                                ProgressView()
+                            }
+                        }
+                    }
+                    .disabled(isClearingData)
+                } header: {
+                    Text("Debug")
+                } footer: {
+                    Text("Deletes all saved data from this device and iCloud. Debug builds only.")
+                }
+            }
+            #endif
         }
         .navigationTitle(Text(LocalizedStringKey("icloud_sync.title"), bundle: .module))
         .navigationBarTitleDisplayMode(.inline)
         .refreshable {
             await syncManager.triggerManualSync()
         }
+        #if DEBUG
+        .confirmationDialog(
+            "Clear All App Data?",
+            isPresented: $showClearDataConfirm,
+            titleVisibility: .visible
+        ) {
+            Button("Delete Everything from Device & iCloud", role: .destructive) {
+                guard let onClearAllData, !isClearingData else { return }
+                isClearingData = true
+                Task { @MainActor in
+                    await onClearAllData()
+                    isClearingData = false
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This permanently deletes all saved data, photos, and settings from this device and iCloud. This cannot be undone.")
+        }
+        #endif
     }
 }
