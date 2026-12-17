@@ -1493,6 +1493,15 @@ private func validateGitHubWorkflows(in projectRoot: URL, targetName: String, sw
             laneName: "upload_marketing",
             in: projectRoot
         )
+
+        let hasExportScript = fm.fileExists(atPath: projectRoot.appendingPathComponent("scripts/export_to_fastlane.py").path) ||
+            fm.fileExists(atPath: projectRoot.appendingPathComponent("Scripts/export_to_fastlane.py").path)
+        let hasFastlaneMetadata = fm.fileExists(atPath: projectRoot.appendingPathComponent("fastlane/metadata").path)
+        if !hasExportScript && !hasFastlaneMetadata {
+            Diagnostics.error(
+                "\(projectRoot.path):1: Fastlane store sync is configured without Scripts/export_to_fastlane.py, so fastlane/metadata/ must exist (run ./Scripts/screenshots.sh fastlane)."
+            )
+        }
     }
 
     let usesPurchaseCoordinator = swiftFiles.contains { fileURL in
