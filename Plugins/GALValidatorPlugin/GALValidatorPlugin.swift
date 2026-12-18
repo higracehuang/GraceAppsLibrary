@@ -58,6 +58,7 @@ private func validateSwiftSources(
         validateMockAssetExclusions(in: projectRoot, targetName: targetName, swiftFiles: swiftFiles)
         validateNoAppGemfile(in: projectRoot, targetName: targetName, swiftFiles: swiftFiles)
         validateGitHubWorkflows(in: projectRoot, targetName: targetName, swiftFiles: swiftFiles)
+        validateXcodeCloudPluginTrust(in: projectRoot, targetName: targetName, swiftFiles: swiftFiles)
         validateTestConfiguration(in: projectRoot, targetName: targetName, swiftFiles: swiftFiles)
     }
 }
@@ -1487,6 +1488,35 @@ private func validateNoAppGemfile(in projectRoot: URL, targetName: String, swift
 }
 
 // MARK: - 13. GitHub Actions Workflows
+
+private func validateXcodeCloudPluginTrust(in projectRoot: URL, targetName: String, swiftFiles: [URL]) {
+    guard !isTestTarget(in: swiftFiles, targetName: targetName),
+          !isWatchOrExtensionTarget(in: swiftFiles, targetName: targetName) else {
+        return
+    }
+
+    let fm = FileManager.default
+    let postCloneScript = projectRoot.appendingPathComponent("ci_scripts/ci_post_clone.sh")
+    guard fm.fileExists(atPath: postCloneScript.path) else {
+        Diagnostics.error(
+            "\(projectRoot.path):1: Missing ci_scripts/ci_post_clone.sh. Xcode Cloud requires 'defaults write com.apple.dt.Xcode IDESkipPackagePluginFingerprintValidatation -bool YES' so GALValidatorPlugin can run."
+        )
+        return
+    }
+
+    if !fm.isExecutableFile(atPath: postCloneScript.path) {
+        Diagnostics.error(
+            "\(postCloneScript.path):1: ci_scripts/ci_post_clone.sh is not executable. Run 'chmod +x ci_scripts/ci_post_clone.sh'."
+        )
+    }
+
+    let content = (try? String(contentsOf: postCloneScript, encoding: .utf8)) ?? ""
+    if !content.contains("IDESkipPackagePluginFingerprintValidatation") {
+        Diagnostics.error(
+            "\(postCloneScript.path):1: ci_scripts/ci_post_clone.sh must set 'defaults write com.apple.dt.Xcode IDESkipPackagePluginFingerprintValidatation -bool YES' so Xcode Cloud enables GALValidatorPlugin."
+        )
+    }
+}
 
 private func validateGitHubWorkflows(in projectRoot: URL, targetName: String, swiftFiles: [URL]) {
     guard !isTestTarget(in: swiftFiles, targetName: targetName),
