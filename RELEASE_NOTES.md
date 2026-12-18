@@ -3,6 +3,12 @@
 Release notes for GraceAppsLibrary, newest first. One section per release,
 each change listed with the feature name first.
 
+## 1.44.4 — Dec 17, 2026
+
+- iCloud: `CloudKitSyncSectionView` and `iCloudSyncView` now accept an optional `onClearAllData` handler, shown in DEBUG builds only as a destructive Clear All App Data button with confirmation.
+- Validator: When Fastlane store sync is configured without an export script, build-time validation now requires `fastlane/metadata/` to exist.
+- Fastlane: Reusable sync-appstore and sync-iaps workflows now use Ruby 3.4.
+
 ## 1.44.3 — Dec 14, 2026
 
 - Localization: `LocalizedStringKey.localized` now formats interpolated arguments, including formatted values and nested localized keys, into the localized string instead of returning the raw format template.
@@ -78,14 +84,4 @@ Marked UXPolicy.standard in UXPolicy.swift, ReviewPromptManager.recordPositiveVa
 ### Migration
 
 Marked ReviewPromptManager.requestReviewIfEligible internal in ReviewPromptManager.swift, so client apps go through UXFlowOrchestrator + UXAction.ratingPrompt.
-## 1.41.0 — Nov 20, 2026
-
-- iCloud: New CloudKitSyncManager, plus ready-made iCloud sync views (CloudKitSyncSectionView and iCloudSyncView).
-- Review Prompt: requestDirectReviewIfEligible is internal now, so rating prompts run through the UX Flow orchestrator.
-- Fastlane: The App Store Connect private key is detected automatically, as base64 or raw PEM.
-- Workflows: New reusable workflow that migrates apps to a new GAL version, and a debug workflow that fixes a labeled issue and opens a PR for review.
-
-### Migration
-
-Marked all 4 requestDirectReviewIfEligible overloads internal in ReviewPromptManager.swift, matching requestReviewIfNecessary, showAd, and graceReleaseNotes so client apps go through UXFlowOrchestrator + UXAction.ratingPrompt.
-<!-- gal-notes-sha: 4ed94d7ff968f1ce1f15ea4be698eff7a33f4851 -->
+<!-- gal-notes-sha: 7179f27cb797b65bfd26cd4c154614073520725c -->
