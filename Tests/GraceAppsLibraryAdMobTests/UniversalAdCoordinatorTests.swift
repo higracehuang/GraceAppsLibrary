@@ -20,10 +20,14 @@ private final class MockUniversalPresentableAd: NSObject, UniversalPresentableAd
     weak var fullScreenContentDelegate: FullScreenContentDelegate?
     var presentCalled = false
     var presentedFrom: UIViewController?
+    var autoDismissOnPresent = false
     
     func present(from rootViewController: UIViewController?) {
         presentCalled = true
         presentedFrom = rootViewController
+        if autoDismissOnPresent {
+            fullScreenContentDelegate?.adDidDismissFullScreenContent?(self)
+        }
     }
 }
 
@@ -244,9 +248,22 @@ final class UniversalAdCoordinatorTests: XCTestCase {
         let coordinator = UniversalAdCoordinator.shared
         coordinator.registerDefault(adUnitID: "ca-app-pub-test-unit")
         coordinator.activeLoadingTriggers.insert("default")
-        
+
+        var pacingEvaluated = false
+        coordinator.pacing.isProUser = {
+            pacingEvaluated = true
+            return false
+        }
+        var loaderCalled = false
+        coordinator.adLoader = { _ in
+            loaderCalled = true
+            return MockUniversalPresentableAd()
+        }
+
         await coordinator.preloadJIT(for: "default")
         XCTAssertFalse(coordinator.isAdReady(for: "default"))
+        XCTAssertFalse(pacingEvaluated, "In-flight check must short-circuit before canPreloadAd logs approval.")
+        XCTAssertFalse(loaderCalled, "In-flight preload must not start a duplicate network request.")
     }
     
     func testPreloadAllAndLoadAdConvenience() {
@@ -855,6 +872,7 @@ final class UniversalAdCoordinatorTests: XCTestCase {
         coordinator.topViewControllerResolver = { MockPresentingViewController() }
 
         let mockAd = MockUniversalPresentableAd()
+        mockAd.autoDismissOnPresent = true
         let loadExp = expectation(description: "adPoint preloads immediately")
         coordinator.adLoader = { _ in
             loadExp.fulfill()

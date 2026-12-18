@@ -387,9 +387,14 @@ extension UXFlowOrchestrator {
         for action in actions where seenRequestIDs.insert(action.id).inserted {
             action.onRequest?()
         }
+        let delayedActions = actions.map { action -> UXAction in
+            var copy = action
+            copy.onRequest = nil
+            return copy
+        }
         let clampedDelay = max(0.0, delay)
         DispatchQueue.main.asyncAfter(deadline: .now() + clampedDelay) { [weak self] in
-            self?.triggerFlow(actions: actions, onFlowComplete: onFlowComplete)
+            self?.triggerFlow(actions: delayedActions, onFlowComplete: onFlowComplete)
         }
     }
 

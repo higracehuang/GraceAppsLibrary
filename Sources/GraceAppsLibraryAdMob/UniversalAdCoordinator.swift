@@ -278,6 +278,11 @@ public final class UniversalAdCoordinator: NSObject, FullScreenContentDelegate, 
         }
         cleanExpiredAds()
 
+        guard !activeLoadingTriggers.contains(trigger) else {
+            GraceLogger.ads("Preload skipped for '\(trigger)': Load already in-flight.", level: .info)
+            return
+        }
+
         let fresh = isAdReady(for: trigger)
         guard pacing.canPreloadAd(
             for: trigger,
@@ -289,11 +294,6 @@ public final class UniversalAdCoordinator: NSObject, FullScreenContentDelegate, 
 
         guard let unitID = resolveAdUnitID(for: trigger) else {
             GraceLogger.ads("Preload skipped for '\(trigger)': No ad unit ID configured in adUnitMap.", level: .warning)
-            return
-        }
-
-        guard !activeLoadingTriggers.contains(trigger) else {
-            GraceLogger.ads("Preload skipped for '\(trigger)': Load already in-flight.", level: .info)
             return
         }
 

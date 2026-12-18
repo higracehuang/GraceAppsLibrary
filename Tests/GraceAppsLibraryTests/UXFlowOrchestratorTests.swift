@@ -752,11 +752,11 @@ final class UXFlowOrchestratorTests: XCTestCase {
 
     func testRequestActionsAfterDelayTriggersOnRequestImmediatelyAndPresentsAfterDelay() {
         let orchestrator = UXFlowOrchestrator.shared
-        var preloaded = false
+        var preloadCount = 0
         var presented = false
 
         let adAction = UXAction.ad(
-            onPreload: { preloaded = true },
+            onPreload: { preloadCount += 1 },
             present: { completion in
                 presented = true
                 completion(true)
@@ -768,11 +768,12 @@ final class UXFlowOrchestratorTests: XCTestCase {
             exp.fulfill()
         }
 
-        XCTAssertTrue(preloaded, "onRequest preload hook must fire immediately before the delay.")
+        XCTAssertEqual(preloadCount, 1, "onRequest preload hook must fire immediately before the delay.")
         XCTAssertFalse(presented, "Presentation must wait until the delay elapses.")
 
         wait(for: [exp], timeout: 1.0)
         XCTAssertTrue(presented)
+        XCTAssertEqual(preloadCount, 1, "onRequest preload hook must not fire a second time when the delayed flow executes.")
     }
 
     func testRequestCompletionFlowPreloadsAdOnlyWhenReviewIsNotEligible() {
