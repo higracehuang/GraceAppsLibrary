@@ -485,6 +485,39 @@ private func validateAdMobPlist(
     if !hasGADAppId {
         Diagnostics.error("Info.plist is missing 'GADApplicationIdentifier' required by GraceAppsLibraryAdMob.")
     }
+
+    let requiredSKAdIds = loadCanonicalSKAdNetworkIdentifiers()
+    guard !requiredSKAdIds.isEmpty else { return }
+
+    for plistURL in plistFiles {
+        guard let plistData = try? Data(contentsOf: plistURL),
+              let plist = try? PropertyListSerialization.propertyList(from: plistData, format: nil) as? [String: Any],
+              plist["GADApplicationIdentifier"] != nil else {
+            continue
+        }
+        let items = plist["SKAdNetworkItems"] as? [[String: Any]] ?? []
+        let presentIds = Set(items.compactMap { $0["SKAdNetworkIdentifier"] as? String })
+        let missingIds = requiredSKAdIds.filter { !presentIds.contains($0) }
+        if !missingIds.isEmpty {
+            Diagnostics.error(
+                "\(plistURL.path):1: Info.plist is missing \(missingIds.count) required SKAdNetwork identifier(s): \(missingIds.joined(separator: ", ")). Run python3 ../GraceAppsLibrary/scripts/sync_skadnetwork.py --root ."
+            )
+        }
+    }
+}
+
+private func loadCanonicalSKAdNetworkIdentifiers() -> [String] {
+    let assetsURL = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .appendingPathComponent("scripts/assets/skadnetwork_items.json")
+    guard let data = try? Data(contentsOf: assetsURL),
+          let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let ids = json["skadnetwork_identifiers"] as? [String] else {
+        return []
+    }
+    return ids
 }
 
 // MARK: - 5. UX_MOMENTS.md & UXMomentsUITests.swift
