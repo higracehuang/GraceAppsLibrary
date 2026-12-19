@@ -3,6 +3,13 @@
 Release notes for GraceAppsLibrary, newest first. One section per release,
 each change listed with the feature name first.
 
+## 1.44.5 — Dec 18, 2026
+
+- AdMob: New canonical SKAdNetworkItems list with a `sync_skadnetwork.py` script to sync it into an app's Info.plist, and `GALValidatorPlugin` now fails the build when required SKAdNetwork identifiers are missing.
+- AdMob: An in-flight preload is now checked before pacing, so a duplicate preload request is skipped without evaluating pacing or starting another load.
+- UX Flow: Delayed `requestActions(_:after:)` no longer fires `onRequest` hooks a second time when the delayed flow runs.
+- Validator: `GALValidatorPlugin` now requires an executable `ci_scripts/ci_post_clone.sh` that sets `IDESkipPackagePluginFingerprintValidatation`, so Xcode Cloud can run the plugin.
+
 ## 1.44.4 — Dec 17, 2026
 
 - iCloud: `CloudKitSyncSectionView` and `iCloudSyncView` now accept an optional `onClearAllData` handler, shown in DEBUG builds only as a destructive Clear All App Data button with confirmation.
@@ -75,13 +82,4 @@ each change listed with the feature name first.
 ### Migration
 
 Marked UXPolicy.standard in UXPolicy.swift, ReviewPromptManager.recordPositiveValueMoment, requestReviewIfPositiveValueMoment, and recordMilestone in ReviewPromptManager.swift, UXAction.releaseNotes in UXAction.swift, the universalPaywall view modifiers in UniversalPaywallSheet.swift, and the String-keyed free-tier limit overloads in UniversalPurchaseCoordinator.swift internal, so client apps go through UXFlowOrchestrator actions, enum-keyed free-tier limits, and the paywall presenter instead.
-## 1.41.1 — Nov 21, 2026
-
-- Review Prompt: An ad or a paywall in the same flow now suppresses the rating prompt.
-- Review Prompt: requestReviewIfEligible is internal now, so rating prompts run through the UX Flow orchestrator.
-- Release Notes: New GALDocValidator.validateReleaseNotes check, with a script that prunes this file to the newest 10 sections.
-
-### Migration
-
-Marked ReviewPromptManager.requestReviewIfEligible internal in ReviewPromptManager.swift, so client apps go through UXFlowOrchestrator + UXAction.ratingPrompt.
-<!-- gal-notes-sha: 7179f27cb797b65bfd26cd4c154614073520725c -->
+<!-- gal-notes-sha: 0523fbb2ecdb5df4815f00a2ffe03009c8fffac0 -->
