@@ -1,4 +1,7 @@
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 import GraceAppsLibrary
 import RevenueCat
 import RevenueCatUI
@@ -44,8 +47,6 @@ public struct UniversalSubscriptionSection: View {
     public let upgradeAccessibilityIdentifier: String
     public let paywallAction: (() -> Void)?
     public let manageAction: (() -> Void)?
-
-    @State private var showCustomerCenterSheet: Bool = false
 
     public init(
         style: UniversalSubscriptionStyle = .hero,
@@ -109,9 +110,6 @@ public struct UniversalSubscriptionSection: View {
                     sectionContent
                 }
             }
-        }
-        .sheet(isPresented: $showCustomerCenterSheet) {
-            CustomerCenterView()
         }
     }
 
@@ -319,7 +317,17 @@ public struct UniversalSubscriptionSection: View {
         if let manageAction = manageAction {
             manageAction()
         } else {
-            showCustomerCenterSheet = true
+            presentCustomerCenter()
         }
+    }
+
+    @MainActor
+    private func presentCustomerCenter() {
+        #if canImport(UIKit)
+        guard let topViewController = UIApplication.getTopViewController() else { return }
+        let hostingController = UIHostingController(rootView: CustomerCenterView())
+        hostingController.modalPresentationStyle = .pageSheet
+        topViewController.present(hostingController, animated: true)
+        #endif
     }
 }
