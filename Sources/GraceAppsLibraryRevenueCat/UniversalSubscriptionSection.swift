@@ -1,10 +1,6 @@
 import SwiftUI
-#if canImport(UIKit)
-import UIKit
-#endif
 import GraceAppsLibrary
 import RevenueCat
-import RevenueCatUI
 
 /// Style variant for `UniversalSubscriptionSection`.
 public enum UniversalSubscriptionStyle: Sendable {
@@ -244,17 +240,19 @@ public struct UniversalSubscriptionSection: View {
                 proBadge
             }
 
-            Button(action: handleManageTap) {
-                HStack {
-                    Label(
-                        title: { Text("subscription.manage", bundle: .graceAppsLibrary) },
-                        icon: { Image(systemName: "person.crop.circle.badge.checkmark") }
-                    )
-                    .font(.footnote.weight(.medium))
-                    .foregroundColor(gradientColors.first ?? .orange)
+            if let manageAction {
+                Button(action: manageAction) {
+                    HStack {
+                        Label(
+                            title: { Text("subscription.manage", bundle: .graceAppsLibrary) },
+                            icon: { Image(systemName: "person.crop.circle.badge.checkmark") }
+                        )
+                        .font(.footnote.weight(.medium))
+                        .foregroundColor(gradientColors.first ?? .orange)
+                    }
                 }
+                .buttonStyle(BorderlessButtonStyle())
             }
-            .buttonStyle(BorderlessButtonStyle())
         }
         .padding(.vertical, 4)
     }
@@ -284,11 +282,13 @@ public struct UniversalSubscriptionSection: View {
                     .foregroundStyle(.secondary)
             }
 
-            Button(action: handleManageTap) {
-                Label(
-                    title: { Text("subscription.manage", bundle: .graceAppsLibrary) },
-                    icon: { Image(systemName: "person.crop.circle.badge.checkmark") }
-                )
+            if let manageAction {
+                Button(action: manageAction) {
+                    Label(
+                        title: { Text("subscription.manage", bundle: .graceAppsLibrary) },
+                        icon: { Image(systemName: "person.crop.circle.badge.checkmark") }
+                    )
+                }
             }
         }
     }
@@ -311,23 +311,5 @@ public struct UniversalSubscriptionSection: View {
         } else {
             UniversalPaywallPresenter.present(trigger: "settings_upgrade")
         }
-    }
-
-    private func handleManageTap() {
-        if let manageAction = manageAction {
-            manageAction()
-        } else {
-            presentCustomerCenter()
-        }
-    }
-
-    @MainActor
-    private func presentCustomerCenter() {
-        #if canImport(UIKit)
-        guard let topViewController = UIApplication.getTopViewController() else { return }
-        let hostingController = UIHostingController(rootView: CustomerCenterView())
-        hostingController.modalPresentationStyle = .pageSheet
-        topViewController.present(hostingController, animated: true)
-        #endif
     }
 }
