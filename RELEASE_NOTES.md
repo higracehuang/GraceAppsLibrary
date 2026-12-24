@@ -3,6 +3,14 @@
 Release notes for GraceAppsLibrary, newest first. One section per release,
 each change listed with the feature name first.
 
+## 1.44.6 — Dec 24, 2026
+
+- Subscription: `UniversalSubscriptionSection` no longer presents a default RevenueCat `CustomerCenterView` or shows a Manage button on its own; the Manage button now appears only when the app passes a `manageAction`.
+
+### Migration
+
+Apps that relied on the default Manage button must now pass `manageAction` to `UniversalSubscriptionSection` (for example, presenting their own customer center) to keep subscription management available.
+
 ## 1.44.5 — Dec 18, 2026
 
 - AdMob: New canonical SKAdNetworkItems list with a `sync_skadnetwork.py` script to sync it into an app's Info.plist, and `GALValidatorPlugin` now fails the build when required SKAdNetwork identifiers are missing.
@@ -62,24 +70,5 @@ each change listed with the feature name first.
 
 - Fastlane: Fastlane is now managed centrally by GAL workflows, with a new reusable sync-iaps workflow for syncing IAP and subscription names to App Store Connect, and workflows install Fastlane directly when an app has no Gemfile.
 - Validator: New build-time warning when an app repo still has a Gemfile or Gemfile.lock, since Fastlane and Ruby dependencies are now managed centrally by GraceAppsLibrary workflows.
-## 1.42.0 — Nov 30, 2026
 
-- Apple Watch: New standalone GraceAppsLibraryWatch target with WatchSyncChannel, GraceWatchLogger, complication views, iCloud status, empty state, progress ring, and haptics, localized in 8 languages.
-- Apple Watch: iOS background task support, plus sync helpers for active state, Pro payload updates, and timestamped actions.
-- Validator: ReleaseNotesValidatorPlugin is now GALValidatorPlugin, with build-time rules for the orchestrator, review prompts, RevenueCat, ads, fastlane, screenshots, Watch translations, and smoke tests.
-- Validator: Release notes are capped at 5 at build time, and SMOKE_TEST.md, multi-language fastlane IAP translations, and a single screenshots.sh script are enforced.
-- RevenueCat: New free-tier limits API (configureLimits, isWithinFreeLimit, checkLimitOrPresentPaywall) with earned credits and usage tracking, plus FreeLimitBonusStore for automatic rewarded-ad credits.
-- RevenueCat: Interstitial ad Pro precondition is auto-wired in UniversalPurchaseCoordinator.
-- AdMob: Rewarded ad support in UniversalAdCoordinator.
-- UX Flow: Orchestrator policy defaults to .standard, release notes configure once at launch and auto-enqueue in scopedUXFlow, and the topmost scopedUXFlow host is tracked to prevent modal collisions.
-- Release Notes: New ReleaseNotesManager.configureWithPaywall helper.
-- Subscription: Chinese translations polished, the ad-free claim removed from labels, and "Pro" section title with "Manage Purchase" action across all eight locales.
-- Screenshots: Screenshot tooling moved into GraceAppsLibraryDebug, with launch flags, mock-data seeding, coordinator template hooks, and Apple Watch screenshot rendering with Series 8 frames.
-- Launch Flags: New GraceAppsLibraryCore launch flags and Bundle.buildType.
-- App Name: Dynamic localized app name resolution, with a sync_app_name.py script.
-- Debug: Debug and mock code gated behind #if DEBUG, print(...) disallowed outside #if DEBUG, and the unused TallImage asset removed.
-
-### Migration
-
-Marked UXPolicy.standard in UXPolicy.swift, ReviewPromptManager.recordPositiveValueMoment, requestReviewIfPositiveValueMoment, and recordMilestone in ReviewPromptManager.swift, UXAction.releaseNotes in UXAction.swift, the universalPaywall view modifiers in UniversalPaywallSheet.swift, and the String-keyed free-tier limit overloads in UniversalPurchaseCoordinator.swift internal, so client apps go through UXFlowOrchestrator actions, enum-keyed free-tier limits, and the paywall presenter instead.
-<!-- gal-notes-sha: 0523fbb2ecdb5df4815f00a2ffe03009c8fffac0 -->
+<!-- gal-notes-sha: 8f4872795f31ba3e0e4cdcd1e66bfdbe8622a9e9 -->
